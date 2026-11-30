@@ -603,6 +603,7 @@
                       "map",
                       "english",
                       "office",
+                      "teaching",
                       "ppt"
                     ],
                     "description": "Optional scene ID from GET /v2/catalogs/styles (scenes[].id)."
