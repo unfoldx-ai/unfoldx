@@ -22,7 +22,7 @@ from pydantic import Field
 from unfoldx_cli import SCHEMA
 from unfoldx_cli.api import ApiClient
 from unfoldx_cli.commands import upload_material
-from unfoldx_cli.exports import export_work, superfast_download
+from unfoldx_cli.exports import export_work
 from unfoldx_cli.resources import invoke
 from unfoldx_cli.config import load_settings
 from unfoldx_cli.credentials import require_token
@@ -46,7 +46,10 @@ back approval_required, give the user the approval_url: spending above the key's
 on the web, never by you.
 When it is completed, read method=result: completed ends one message, not necessarily a video (check ready and
 message). Save the film with unfoldx_work_export. method=usage shows what the run held and charged.
-Superfast (toolset superfast) is a separate job; its hold counts against the same key budget.
+Use unfoldx_catalog method=styles to discover scenes (scenes[]) and styles (styles[], including fast non-Pro JSON styles).
+Pass optional scene_choice, style_choice, orientation, language on unfoldx_run_submit; pass auto_approve=true only when
+the user wants fast non-Pro JSON production without a route-card pause (bounded by the key's auto_approve_limit; Pro
+styles or over-budget quotes still pause with approval_url).
 Export only saved exact subtitles; use the separately named transcript when timing is unavailable.
 If a call fails with not_logged_in, ask the user to run `unfoldx login` in a terminal."""
 
@@ -152,13 +155,6 @@ def build_server(*, toolsets: set[str] | frozenset[str] = DEFAULT_TOOLSETS, read
                             overwrite: bool = False) -> CallToolResult:
         """Save an owned work export locally. Audio extraction needs ffmpeg and includes music; missing exact subtitles are never fabricated. Defaults to no overwrite."""
         return _call(lambda client: export_work(client, run_id, format, out, overwrite))
-
-    @server.tool(annotations=OVERWRITE)
-    def unfoldx_superfast_download(job_id: Annotated[str, Field(description="superfast job id (sf_…)")],
-                                   out: Annotated[str, Field(description="local directory to save into")],
-                                   overwrite: bool = False) -> CallToolResult:
-        """Save a finished superfast film locally as <out>/<job_id>/film.mp4."""
-        return _call(lambda client: superfast_download(client, job_id, out, overwrite))
 
     return server
 

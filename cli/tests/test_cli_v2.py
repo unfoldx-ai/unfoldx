@@ -393,19 +393,6 @@ def test_resource_commands_require_confirmation_and_send_typed_input(cli, platfo
     assert platform.requests[-1][0]=='PUT' and platform.requests[-1][2]==document
 
 
-def test_superfast_cli_retains_command_identity(cli, platform, monkeypatch):
-    _login(cli)
-    original=platform.handle
-    def handle(method,path,query,headers,body):
-        if path=='/api/v2/superfast/jobs':
-            assert headers['Idempotency-Key']=='superfast-cli-01'
-            assert body=={'chat':'月相'}
-            return platform.envelope({'job_id':'sf_123456789012','command_id':headers['Idempotency-Key'],'billing':{'status':'held','credits':120}})
-        return original(method,path,query,headers,body)
-    monkeypatch.setattr(platform,'handle',handle)
-    code,out,_=cli('superfast','submit','--chat','月相','--command-id','superfast-cli-01')
-    assert code==0 and out['data']['billing']=={'status':'held','credits':120}
-
 
 def test_export_zip_contains_real_files_and_keeps_existing_archive(cli, platform, tmp_path, monkeypatch):
     import zipfile
@@ -436,55 +423,9 @@ def test_export_zip_contains_real_files_and_keeps_existing_archive(cli, platform
     assert code==5 and out['error']['code']=='export_unavailable'
 
 
-def test_superfast_download_creates_job_directory_and_preserves_existing_file(cli, platform, tmp_path, monkeypatch):
-    from pathlib import Path
-    _login(cli)
-    original = platform.handle
-    def handle(method, path, query, headers, body):
-        if path == '/api/v2/superfast/jobs/sf_123456789012/access':
-            return platform.envelope({'url': platform.base + '/files/film.mp4', 'billing': {'status': 'settled', 'credits': 120}})
-        if path == '/files/film.mp4':
-            return 200, FILM
-        return original(method, path, query, headers, body)
-    monkeypatch.setattr(platform, 'handle', handle)
-    args = ('superfast', 'download', 'sf_123456789012', '--out', str(tmp_path / 'fresh'))
-    code, out, _ = cli(*args)
-    assert code == 0, out
-    target = Path(out['data']['path'])
-    assert target.read_bytes() == FILM and target.parent.name == 'sf_123456789012'
-    code, out, _ = cli(*args)
-    assert code != 0 and target.read_bytes() == FILM
 
 
-def test_tty_superfast_edit_shows_the_reply_with_the_new_film(capsys):
-    from unfoldx_cli.output import Emitter
-    Emitter(False).result({'job_id':'sf_123456789012','status':'completed','video_available':True,
-                          'parent_job_id':'sf_aaaaaaaaaaaa','reply':'已将第二段的标题改为“升力从哪里来”'})
-    text=capsys.readouterr().out
-    assert '已将第二段的标题改为“升力从哪里来”' in text and 'superfast download sf_123456789012' in text
 
-
-def test_tty_superfast_answer_without_a_film_does_not_suggest_a_download(capsys):
-    from unfoldx_cli.output import Emitter
-    Emitter(False).result({'job_id':'sf_123456789012','status':'completed','video_available':False,
-                          'parent_job_id':'sf_aaaaaaaaaaaa','reply':'这部片子一共 5 段'})
-    text=capsys.readouterr().out
-    assert '这部片子一共 5 段' in text and 'superfast download' not in text
-
-
-def test_tty_superfast_reports_measured_duration_separately_from_target(capsys):
-    from unfoldx_cli.output import Emitter
-    Emitter(False).result({'job_id':'sf_123456789012','status':'completed','duration':{
-        'duration_seconds':34.1,'target_duration_seconds':20,'delta_ratio':0.705,'duration_warning':'已超过目标'}})
-    text=capsys.readouterr().out
-    assert '34.1' in text and '20' in text and '70.5%' in text
-
-
-def test_tty_superfast_download_shows_the_saved_file_without_restarting_wait(capsys):
-    from unfoldx_cli.output import Emitter
-    Emitter(False).result({'job_id':'sf_123456789012','path':'/tmp/film.mp4','bytes':1200,'sha256':'abc123'})
-    text=capsys.readouterr().out
-    assert '/tmp/film.mp4' in text and 'abc123' in text and 'superfast wait' not in text
 
 
 def test_every_request_says_it_comes_from_the_cli(cli, platform, tmp_path):
@@ -513,11 +454,6 @@ def test_tty_credits_explains_a_zero_budget_without_claiming_the_account_cannot_
     text = capsys.readouterr().out
     assert '能自动确认 0 积分' in text and '钱包可用 5000' in text and '网页上确认' in text
 
-
-def test_tty_superfast_shows_the_held_credits(capsys):
-    from unfoldx_cli.output import Emitter
-    Emitter(False).result({'job_id': 'sf_123456789012', 'command_id': 'c', 'billing': {'status': 'held', 'credits': 120}})
-    assert '已预扣 120 积分' in capsys.readouterr().out
 
 
 def test_topics_list_subscribe_and_unsubscribe(cli, platform):

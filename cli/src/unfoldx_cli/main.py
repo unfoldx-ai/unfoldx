@@ -82,6 +82,12 @@ def build_parser() -> argparse.ArgumentParser:
     submit.add_argument("--file", action="append", help="a local file to upload as material (repeatable)")
     submit.add_argument("--material", action="append", help="an uploaded material id (repeatable)")
     submit.add_argument("--workspace", help="follow up in this workspace (e.g. 'make the opening shorter')")
+    submit.add_argument("--scene", help="scene id from `unfoldx catalogs styles` (e.g. finance, tech, science)")
+    submit.add_argument("--style", help="style id from `unfoldx catalogs styles` (e.g. finance-ledger, ppt-slides)")
+    submit.add_argument("--orientation", choices=("horizontal", "vertical"), help="horizontal (16:9) or vertical (9:16)")
+    submit.add_argument("--language", choices=("Chinese", "English"), help="narration language")
+    submit.add_argument("--auto-approve", action="store_true", default=None,
+                        help="auto-confirm fast non-Pro JSON styles within the key's budget without a route card pause")
     submit.add_argument("--input-json", help="the request as JSON from a file or - (instead of flags)")
     submit.add_argument("--command-id", help="idempotency key to use (default: remembered per request)")
     submit.add_argument("--new", action="store_true", help="start a new command even if this one ran before")
@@ -92,6 +98,8 @@ def build_parser() -> argparse.ArgumentParser:
     answer.add_argument("--mode", choices=("autonomous", "interactive"), default="autonomous",
                         help="with --route: finish on its own, or stop for the storyboard first")
     answer.add_argument("--style", help="with --route: one of the route's style candidates")
+    answer.add_argument("--orientation", choices=("horizontal", "vertical"), help="with --route: horizontal or vertical")
+    answer.add_argument("--language", choices=("中文", "英文"), help="with --route: narration language")
     answer.add_argument("--note", help="with --route: an extra request for the production")
     answer.add_argument("--angle", help="with --route: one of the card's explanation angles (default: the recommended one)")
     answer.add_argument("--answer", help="the answer text")
@@ -133,14 +141,6 @@ def build_parser() -> argparse.ArgumentParser:
     export.add_argument('--format', required=True, choices=('video','cover','subtitles','storyboard','transcript','audio','zip'))
     export.add_argument('--out', default='.')
     export.add_argument('--overwrite', action='store_true')
-    wait_sf = groups['superfast'].add_parser('wait', parents=[common], help='wait for the separate superfast job')
-    wait_sf.add_argument('job_id')
-    wait_sf.add_argument('--wait-timeout', type=_positive_number, default=600)
-    wait_sf.add_argument('--interval', type=_positive_number, default=2)
-    download_sf = groups['superfast'].add_parser('download', parents=[common], help='download the finished superfast film')
-    download_sf.add_argument('job_id')
-    download_sf.add_argument('--out', default='.')
-    download_sf.add_argument('--overwrite', action='store_true')
     return parser
 
 
@@ -179,15 +179,9 @@ def _dispatch(args, emit: Emitter) -> int:
     if getattr(args, "resource_operation", None):
         return resources.dispatch(args, client, emit)
     action = getattr(args, f"{args.command}_command", None)
-    from .exports import export_work, superfast_wait, superfast_download
+    from .exports import export_work
     if (args.command, action) == ('works', 'export'):
         emit.result(export_work(client,args.run_id,args.format,args.out,args.overwrite))
-        return 0
-    if (args.command, action) == ('superfast', 'wait'):
-        emit.result(superfast_wait(client,args.job_id,args.wait_timeout,args.interval))
-        return 0
-    if (args.command, action) == ('superfast', 'download'):
-        emit.result(superfast_download(client,args.job_id,args.out,args.overwrite))
         return 0
     if (args.command, action) == ("workspaces", "list"):
         emit.result(client.get("/v2/workspaces", limit=args.limit, cursor=args.cursor, q=args.query, state=args.state))
