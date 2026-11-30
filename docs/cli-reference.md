@@ -15,7 +15,7 @@ followed to its film.
 | `credits` | What this key can still approve today: wallet, caps, the rolling-24h remainder and `auto_approve_limit` |
 | `doctor` | Python, credentials, API reachability, auth and version checks |
 | `workspaces list [--limit N] [--cursor CURSOR] [--query TEXT] [--state STATE]` / `workspaces show ID` | Workspaces ordered by creation time; title search and run-state filtering; follow `next_cursor` with the same query/state until null / one workspace with its runs |
-| `runs submit --goal TEXT [--url URL]… [--file PATH]… [--material ID]… [--workspace ID]` | Sends the main agent a message: a new workspace, or a follow-up in `--workspace`. Files are uploaded first. Prints `command_id` and the run. `--input-json FILE\|-` takes the same fields (`goal`, `urls`, `files`, `material_ids`, `workspace_id`) instead of flags; mixing both is a usage error |
+| `runs submit --goal TEXT [--url URL]… [--file PATH]… [--material ID]… [--workspace ID] [--scene ID] [--style ID] [--orientation horizontal\|vertical] [--language LANG] [--auto-approve]` | Sends the main agent a message: a new workspace, or a follow-up in `--workspace`. Files are uploaded first. Prints `command_id` and the run. `--input-json FILE\|-` takes the same fields (`goal`, `urls`, `files`, `material_ids`, `workspace_id`, `scene_choice`, `style_choice`, `orientation`, `language`, `auto_approve`) instead of flags; mixing both is a usage error |
 | `runs answer RUN --route ROUTE [--mode autonomous\|interactive] [--style ID] [--note TEXT]` | Chooses a quoted production route on the open route card (the `quote_ref` is read from the card). Within the credential's budget it starts production; above it, exit 5 `needs_input/approval_required` with `details.approval_url` for the user |
 | `runs answer RUN --question ID (--answer TEXT \| --answer-json JSON)` | Answers another card (storyboard, publish) with the web's answer format |
 | `runs cancel RUN` | Stops the run; repeating it, or cancelling a finished run, prints its current state |
@@ -176,42 +176,13 @@ Schedule scope takes `topic_ids`, `event_ids`, and `text`; use empty arrays or a
 A brief deliverable includes `kind`, `angles`, `plan`, `language`, and `reply_language`. Video and publish
 deliverables use `route` in place of `plan`, and a publish deliverable also includes `target`.
 
-## Superfast via CLI
+## Scenes, styles and `--auto-approve`
 
-Superfast is a separate job, not a route name in `runs answer`. It must be enabled on the target deployment and
-requires the explicit, default-off `superfast:create` grant. Its production hold counts against the same key budget
-as route cards: `billing.status` is `held` until the film settles it (`settled`) or a failure refunds it
-(`refunded`). Above the key's budget the submit answers `approval_required`; raise the key's caps in the web app's
-key settings or ask the user to submit there.
-
-```bash
-unfoldx superfast submit --chat '讲清月相' --command-id sf-moon-20261104-01 --json
-unfoldx superfast wait JOB --wait-timeout 600 --json
-unfoldx superfast download JOB --out ./out --json
-```
-
-For a file, upload it first and pass `--material-id`; a web source uses `--web-url`. To edit, submit an input JSON
-with `parent_job_id` and the complete edited `slides` (`id`, `title`, `narration`) and a new command ID. Wait for the
-parent to complete first. Lost submit responses: replay the exact body and ID; changed content with that ID is 409.
-Its idempotency lasts for the underlying Redis job's retention, unlike durable main-agent command receipts.
-A wait timeout leaves the job running. Use the returned timeline for first-part/completion latency; a first-part
-milestone is not proof that a player actually played it.
-
-Superfast editing: `unfoldx superfast submit --parent-job-id JOB --instruction '缩短第一段' --command-id ID`
-re-renders only the changed shots and returns a new film plus `reply`, a one-line account of what changed. A question
-or a request superfast cannot carry out completes with `reply` and `video_available: false`, and no film.
-
-Terminal output shows `reply`, and suggests a download only when the job produced a film.
-A failed/cancelled superfast job has no wait/download suggestion; inspect its error before submitting anything new.
-
-Superfast passes explicit numeric lengths such as “约20秒” or “1.5 minutes” to the planner’s duration budget
-(1–3600 seconds), rather than leaving them only in the prompt. Verify the downloaded film’s actual duration;
-narration timing can differ slightly from the requested target.
-
-Superfast duration is a soft goal. Completed status includes `duration` with measured `duration_seconds`,
-`target_duration_seconds`, `delta_ratio` and any warning. Human output shows these facts too. The caller can
-review and explicitly submit edited narration; the service does not silently rewrite or fail a film merely
-because it differs from the target. A missing measurement stays null and is never replaced with the target.
+Inspect available scenes (`scenes[]`) and styles (`styles[]`, with `fast` and `pro` flags) via `unfoldx catalogs styles --json`.
+On `runs submit`, pass `--scene`, `--style`, `--orientation` (`horizontal` or `vertical`), and `--language` to pre-select
+generation settings. Pass `--auto-approve` (requires `runs:answer` scope) only when the user asks to skip route-card
+confirmation for fast non-Pro JSON styles within the API key's `auto_approve_limit`; Pro styles or quotes above the
+key's budget still pause with an `approval_url`.
 
 ## Publishing outside the web card
 

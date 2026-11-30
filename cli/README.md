@@ -21,5 +21,3 @@ closed-set `error.type` with a precise `error.code`, and stable exit codes
 See [`../docs/cli-reference.md`](../docs/cli-reference.md).
 
 Publishing receipts distinguish saved drafts from accepted publication. `published_url` is a validated link returned by the platform, or null when unavailable; acceptance does not prove public visibility or moderation approval. Follow `next_action` without uploading again.
-
-`superfast download JOB --out DIR` creates the per-job directory on first use and refuses to overwrite a previous download unless `--overwrite` is explicit.

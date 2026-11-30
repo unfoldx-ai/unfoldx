@@ -1,6 +1,6 @@
 ---
 name: doc-to-video
-description: Ask the UnfoldX main agent for an explainer video from a topic, files or links, follow the run to the finished film and download it, using the `unfoldx` CLI. Use when the user wants a video made on UnfoldX, a follow-up change to one ("make the opening shorter"), its progress, an answer to its route or storyboard card, or the film file. Also use for UnfoldX material search, work exports, covers, audition, today's remaining credits, brand/preferences/memory management, or explicitly requested superfast generation.
+description: Ask the UnfoldX main agent for an explainer video from a topic, files or links, follow the run to the finished film and download it, using the `unfoldx` CLI. Use when the user wants a video made on UnfoldX, a follow-up change to one ("make the opening shorter"), its progress, an answer to its route or storyboard card, or the film file. Also use for UnfoldX material search, work exports, covers, audition, today's remaining credits, and brand/preferences/memory management.
 ---
 
 # doc-to-video
