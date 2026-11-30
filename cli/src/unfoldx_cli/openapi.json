@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "UnfoldX public API",
-    "version": "2.9.1",
+    "version": "2.10.0",
     "summary": "Delegate explainer videos to the UnfoldX main agent and follow them to the finished film.",
     "description": "The single contract for the `unfoldx` CLI, the `unfoldx-mcp` server and any other client.\n\n* Every response is the `unfoldx.v2` envelope: `data` when `ok` is true, `error` otherwise.\n  Responses carry `Cache-Control: no-store`.\n* `error.type` is a closed set that clients map to exit codes; `error.code` is the precise reason.\n* Public ids only: workspace ids, `run_…`, `<run_id>.video|cover`, `mat_…`, `cred_…`.\n* A workspace is one main-agent conversation; a run is one message to it.\n* Writes run through the same services as the web. `POST /v2/runs` needs an `Idempotency-Key`\n  (the client's command id): the same key and body return the same run, a changed body is 409.\n* A route card is answered on the user's behalf only within the credential's budget; above it the\n  answer is `needs_input/approval_required` with the `approval_url` where the user confirms.\n* Publishing requires explicit publish:confirm scope and a current publish card.\n* Clients name themselves on every request with `X-Unfoldx-Client` (`cli` or `mcp`,\n  `#/components/parameters/UnfoldxClient`).\n"
   },
@@ -591,6 +591,46 @@
                   "workspace_id": {
                     "type": "string",
                     "description": "follow up in this workspace"
+                  },
+                  "scene_choice": {
+                    "type": "string",
+                    "enum": [
+                      "tech",
+                      "science",
+                      "finance",
+                      "exam",
+                      "book",
+                      "map",
+                      "english",
+                      "office",
+                      "ppt"
+                    ],
+                    "description": "Optional scene ID from GET /v2/catalogs/styles (scenes[].id)."
+                  },
+                  "style_choice": {
+                    "type": "string",
+                    "description": "Optional style ID from GET /v2/catalogs/styles (styles[].id)."
+                  },
+                  "orientation": {
+                    "type": "string",
+                    "enum": [
+                      "horizontal",
+                      "vertical"
+                    ],
+                    "description": "Optional video orientation: horizontal (16:9) or vertical (9:16)."
+                  },
+                  "language": {
+                    "type": "string",
+                    "enum": [
+                      "Chinese",
+                      "English"
+                    ],
+                    "description": "Optional narration language."
+                  },
+                  "auto_approve": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "When true (requires runs:answer scope), automatically confirm the route card within the API key budget for fast non-Pro JSON styles so the video renders directly without a manual confirmation step. Pro styles or over-budget quotes still pause for confirmation."
                   }
                 }
               }
@@ -3424,271 +3464,6 @@
         }
       }
     },
-    "/v2/superfast/jobs": {
-      "post": {
-        "operationId": "superfast_submit",
-        "summary": "Create/edit a separate superfast job. Explicit opt-in scope; not metered in the credit ledger, not a free-service promise.",
-        "description": "Create/edit a separate superfast job. Explicit opt-in scope; not metered in the credit ledger, not a free-service promise.",
-        "x-cli": [
-          "superfast",
-          "submit"
-        ],
-        "x-scope": "superfast:create",
-        "x-idempotent": true,
-        "x-destructive": false,
-        "parameters": [
-          {
-            "name": "Idempotency-Key",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "pattern": "^[A-Za-z0-9._:-]{8,128}$",
-              "description": "Choose and save before submitting; reuse exactly on retries."
-            }
-          }
-        ],
-        "responses": {
-          "default": {
-            "$ref": "#/components/responses/Error"
-          },
-          "202": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "schema": {
-                      "const": "unfoldx.v2"
-                    },
-                    "ok": {
-                      "const": true
-                    },
-                    "request_id": {
-                      "type": [
-                        "string",
-                        "null"
-                      ]
-                    },
-                    "data": {
-                      "$ref": "#/components/schemas/SuperfastSubmission"
-                    }
-                  },
-                  "required": [
-                    "schema",
-                    "ok",
-                    "data"
-                  ]
-                }
-              }
-            }
-          }
-        },
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "chat": {
-                    "type": "string",
-                    "maxLength": 4000,
-                    "description": "Goal. Explicit numeric seconds/minutes (1–3600 seconds) become a planner duration budget."
-                  },
-                  "web_url": {
-                    "type": "string"
-                  },
-                  "material_id": {
-                    "type": "string"
-                  },
-                  "parent_job_id": {
-                    "type": "string"
-                  },
-                  "instruction": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 4000,
-                    "description": "Edit the parent film in one sentence; only the changed shots re-render. The job returns reply, and a question or an edit superfast cannot make completes with reply and no film."
-                  },
-                  "slides": {
-                    "type": "array",
-                    "items": {
-                      "type": "object",
-                      "properties": {
-                        "id": {
-                          "type": "string"
-                        },
-                        "title": {
-                          "type": "string"
-                        },
-                        "narration": {
-                          "type": "string"
-                        }
-                      },
-                      "required": [
-                        "id",
-                        "narration"
-                      ],
-                      "additionalProperties": false
-                    }
-                  }
-                },
-                "required": [],
-                "additionalProperties": false
-              }
-            }
-          }
-        }
-      }
-    },
-    "/v2/superfast/jobs/{job_id}": {
-      "get": {
-        "operationId": "superfast_status",
-        "summary": "Get superfast state, exact timing milestones and full storyboard. Use superfast_access to request a download after completion.",
-        "description": "Get superfast state, exact timing milestones and full storyboard. Use superfast_access to request a download after completion.",
-        "x-cli": [
-          "superfast",
-          "status"
-        ],
-        "x-scope": "superfast:read",
-        "x-idempotent": true,
-        "x-destructive": false,
-        "parameters": [
-          {
-            "name": "job_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "schema": {
-                      "const": "unfoldx.v2"
-                    },
-                    "ok": {
-                      "const": true
-                    },
-                    "request_id": {
-                      "type": [
-                        "string",
-                        "null"
-                      ]
-                    },
-                    "data": {
-                      "$ref": "#/components/schemas/SuperfastJob"
-                    }
-                  },
-                  "required": [
-                    "schema",
-                    "ok",
-                    "data"
-                  ]
-                }
-              }
-            }
-          },
-          "default": {
-            "$ref": "#/components/responses/Error"
-          }
-        }
-      }
-    },
-    "/v2/superfast/jobs/{job_id}/access": {
-      "post": {
-        "operationId": "superfast_access",
-        "summary": "Get an entitled signed download link for a completed superfast film.",
-        "description": "Get an entitled signed download link for a completed superfast film. Requires artifacts:read; status alone never grants export rights.",
-        "x-cli": [
-          "superfast",
-          "access"
-        ],
-        "x-scope": "artifacts:read",
-        "x-idempotent": false,
-        "x-destructive": false,
-        "parameters": [
-          {
-            "name": "job_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "schema": {
-                      "const": "unfoldx.v2"
-                    },
-                    "ok": {
-                      "const": true
-                    },
-                    "request_id": {
-                      "type": [
-                        "string",
-                        "null"
-                      ]
-                    },
-                    "data": {
-                      "type": "object",
-                      "required": [
-                        "job_id",
-                        "url",
-                        "filename",
-                        "expires_in",
-                        "billing"
-                      ],
-                      "properties": {
-                        "job_id": {
-                          "type": "string"
-                        },
-                        "url": {
-                          "type": "string"
-                        },
-                        "filename": {
-                          "type": "string"
-                        },
-                        "expires_in": {
-                          "type": "integer"
-                        },
-                        "billing": {
-                          "$ref": "#/components/schemas/SuperfastBilling"
-                        }
-                      }
-                    }
-                  },
-                  "required": [
-                    "schema",
-                    "ok",
-                    "data"
-                  ]
-                }
-              }
-            }
-          },
-          "default": {
-            "$ref": "#/components/responses/Error"
-          }
-        }
-      }
-    },
     "/v2/credits": {
       "get": {
         "operationId": "getCredits",
@@ -5786,9 +5561,7 @@
           "settings:write",
           "brands:read",
           "brands:write",
-          "share:write",
-          "superfast:read",
-          "superfast:create"
+          "share:write"
         ]
       },
       "Budget": {
@@ -6477,6 +6250,18 @@
               },
               "note": {
                 "type": "string"
+              },
+              "orientation": {
+                "enum": [
+                  "horizontal",
+                  "vertical"
+                ]
+              },
+              "language": {
+                "enum": [
+                  "中文",
+                  "英文"
+                ]
               }
             }
           },
@@ -6728,6 +6513,39 @@
             "type": "array",
             "items": {
               "type": "object"
+            }
+          },
+          "scenes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "need": {
+                  "type": "string"
+                },
+                "recommended_styles": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "fast_styles": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ]
             }
           }
         },
@@ -7021,55 +6839,6 @@
           "note"
         ]
       },
-      "SuperfastSubmission": {
-        "type": "object",
-        "properties": {
-          "job_id": {
-            "type": "string"
-          },
-          "command_id": {
-            "type": "string"
-          },
-          "billing": {
-            "$ref": "#/components/schemas/SuperfastBilling"
-          }
-        },
-        "required": [
-          "job_id",
-          "command_id",
-          "billing"
-        ]
-      },
-      "SuperfastJob": {
-        "type": "object",
-        "properties": {
-          "job_id": {
-            "type": "string"
-          },
-          "status": {
-            "type": "string"
-          },
-          "duration": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/FilmDuration"
-              }
-            ]
-          },
-          "billing": {
-            "$ref": "#/components/schemas/SuperfastBilling"
-          }
-        },
-        "required": [
-          "job_id",
-          "status",
-          "billing"
-        ],
-        "additionalProperties": true
-      },
       "FilmDuration": {
         "type": "object",
         "description": "Measured duration is a soft-target fact. The caller decides whether to revise; deviation never fails the job.",
@@ -7168,31 +6937,6 @@
         ],
         "additionalProperties": true
       },
-      "SuperfastBilling": {
-        "type": "object",
-        "required": [
-          "status",
-          "credits"
-        ],
-        "description": "the job's production hold, read like a run's usage: held until the film settles it or a failure refunds it",
-        "properties": {
-          "status": {
-            "enum": [
-              "not_started",
-              "held",
-              "settled",
-              "refunded"
-            ]
-          },
-          "credits": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "description": "held amount, or the charge once settled"
-          }
-        }
-      },
       "Credits": {
         "type": "object",
         "required": [
@@ -7258,7 +7002,7 @@
           },
           "auto_approve_limit": {
             "type": "integer",
-            "description": "min(route cap, daily remaining, wallet available): the largest route, cover or superfast hold this key can approve now without the user. 0 means every spend needs the user on the web, not that the account cannot spend"
+            "description": "min(route cap, daily remaining, wallet available): the largest route or cover hold this key can approve now without the user. 0 means every spend needs the user on the web, not that the account cannot spend"
           }
         }
       },
@@ -7562,7 +7306,7 @@
       "operations": {
         "": "getCredits"
       },
-      "description": "What this key can still spend today. Read auto_approve_limit before answering a route card, generating covers or submitting superfast: a hold above it comes back approval_required for the user to confirm on the web."
+      "description": "What this key can still spend today. Read auto_approve_limit before answering a route card, submitting an auto_approve run, or generating covers: a hold above it comes back approval_required for the user to confirm on the web."
     },
     "unfoldx_catalog": {
       "toolset": "core",
@@ -7710,24 +7454,6 @@
         "update": "brand_update",
         "asset_create": "brand_asset_create",
         "asset_update": "brand_asset_update"
-      }
-    },
-    "unfoldx_superfast_submit": {
-      "toolset": "superfast",
-      "operations": {
-        "": "superfast_submit"
-      }
-    },
-    "unfoldx_superfast_get": {
-      "toolset": "superfast",
-      "operations": {
-        "": "superfast_status"
-      }
-    },
-    "unfoldx_superfast_download": {
-      "toolset": "superfast",
-      "local": {
-        "$ref": "#/components/schemas/SavedFile"
       }
     },
     "unfoldx_topics": {

@@ -77,12 +77,6 @@ def _human(data: dict) -> list[str]:
                     lines.append(duration[key])
         if data.get('path'):
             return lines + [f"已保存: {data['path']}", f"SHA-256: {data.get('sha256', '')}"]
-        if data['job_id'].startswith('sf_'):
-            if data.get('reply'):
-                lines.append('回复: ' + str(data['reply']))
-            answered_without_film = data.get('status') == 'completed' and data.get('video_available') is False
-            if not answered_without_film and data.get('status') not in ('failed', 'cancelled'):
-                lines.append('下一步: unfoldx superfast ' + ('download' if data.get('status')=='completed' else 'wait') + ' ' + shlex.quote(data['job_id']))
         if data.get('timeline'):
             lines.append('时间线: ' + json.dumps(data['timeline'], ensure_ascii=False))
         if data.get('error'):

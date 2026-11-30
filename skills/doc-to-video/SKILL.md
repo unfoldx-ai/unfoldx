@@ -89,20 +89,10 @@ separately named transcript, not guessed SRT timing. Extracted audio is the mixe
 Preferences and pronunciation writes are read-modify-write with the current revision and separate scopes.
 Keep unrelated fields and respect consent. Brand image assets must reference the user's uploaded material.
 
-Only choose superfast when the user explicitly requests it and capabilities says it is enabled. It uses
-`superfast submit/status/wait/download`, not runs/route answer. Save command_id before submission; reuse it only
-for the same request. Its hold counts against the key budget like a route card: check `unfoldx credits` first, and on
-`approval_required` hand the user the approval URL. Verify request_kind,
-terminal state, actual playable download and account/ledger facts, keeping streaming latency separate from playback.
-For source_unreadable, obtain complete readable material instead of retrying unchanged. Editing needs the full
-returned storyboard and its parent_job_id; an unavailable parent workspace is an explicit refusal.
-
-Use `--instruction` with `--parent-job-id` to edit a film in one sentence; only the changed shots re-render. Relay
-`reply` to the user, and when `video_available` is false treat it as the whole answer: no new film was made.
-
-Treat the superfast duration as a soft goal. Inspect `duration` and its warning before delivery; disclose a
-significant deviation with measured and target seconds. Use an explicit narration revision when the user’s goal
-calls for it; never describe the requested duration as measured or assume the service silently shortened the film.
+Use `catalogs styles` to inspect available scenes (`scenes[]`) and styles (`styles[]`, where `fast: true` marks fast
+non-Pro JSON styles). On `runs submit`, you may pass `--scene`, `--style`, `--orientation`, `--language`, and
+`--auto-approve` (only when the user asks to skip route-card confirmation for fast non-Pro JSON styles within the key's
+credit budget; Pro styles or over-budget quotes still pause with an approval URL).
 
 Publishing to 抖音 / 小红书 / B站 / 视频号 is not something this CLI does: hand the film to the user's browser
 extension and follow `publish-with-extension` (skills/publish-with-extension/SKILL.md).

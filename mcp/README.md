@@ -69,7 +69,6 @@ Add domains with `--toolsets core,works,…`, or `--toolsets all`:
 | `speech` | `unfoldx_speech_get`, `unfoldx_speech_preview` |
 | `settings` | `unfoldx_settings_get`, `unfoldx_settings_update` (`method`: preferences, pronunciations) |
 | `brands` | `unfoldx_brands_get`, `unfoldx_brand_write` (`method`: create, update, asset_create, asset_update) |
-| `superfast` | `unfoldx_superfast_submit`, `unfoldx_superfast_get`, `unfoldx_superfast_download` |
 
 0.8.0 renamed the 0.7.0 tools with no aliases: `unfoldx_whoami` → `unfoldx_capabilities` (scopes and budget) or
 `unfoldx_credits`; `unfoldx_run_status/events/questions/result/usage` and `unfoldx_command_get` →
@@ -93,15 +92,11 @@ nothing deletes your data; manage that in the UnfoldX web app. Sharing and other
 Writes with side effects do not automatically retry unless their existing service provides idempotency. Making or
 withdrawing a public share and generating paid covers require `confirm=true`; `unfoldx_run_cancel` needs none (repeating it is harmless). Missing scopes are server-enforced even if a host ignores tool annotations.
 
-`unfoldx_work_export` and `unfoldx_superfast_download` write local files with the CLI's atomic no-clobber behavior;
+`unfoldx_work_export` writes local files with the CLI's atomic no-clobber behavior;
 `overwrite=true` is an explicit replacement. Derived audio requires ffmpeg.
-`unfoldx_superfast_submit` requires a saved command_id and opt-in scope. Its production hold counts against the
-same key budget as route cards (`billing`: held, then settled or refunded); above the budget it answers
-`approval_required` with the key settings page. Poll `unfoldx_superfast_get` with a bounded interval. No automatic
-fallback from ordinary runs to superfast.
+Fast non-Pro JSON styles are selected via `unfoldx_catalog(method="styles")` and submitted through `unfoldx_run_submit`
+with optional `scene_choice`, `style_choice`, `orientation`, `language`, and `auto_approve=true` (auto-confirms within
+the key's credit budget; Pro styles or over-budget quotes still pause with `approval_url`).
 
 `--read-only` removes write-only tools and mutating methods from discovery and rejects direct calls to them. This is a host
 configuration boundary in addition to server-side credential scopes, not a substitute for authorization.
-
-Superfast status exposes `duration`: measured seconds, target seconds and delta. A warning is a quality fact,
-not a failed job. Report any deviation clearly; only an explicit caller submission edits the film.

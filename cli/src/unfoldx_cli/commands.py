@@ -133,7 +133,10 @@ def cmd_runs_wait(args, client: ApiClient, emit: Emitter, settings: Settings) ->
 
 def _submit_request(args) -> dict:
     flags = {"goal": args.goal, "urls": args.url or None, "material_ids": args.material or None,
-             "files": args.file or None, "workspace_id": args.workspace}
+             "files": args.file or None, "workspace_id": args.workspace,
+             "scene_choice": args.scene, "style_choice": args.style,
+             "orientation": args.orientation, "language": args.language,
+             "auto_approve": args.auto_approve}
     if args.input_json is None:
         request = {key: value for key, value in flags.items() if value is not None}
     else:
@@ -211,7 +214,8 @@ def _route_answer(args, client: ApiClient, emit: Emitter) -> tuple[str, dict]:
                            code="unknown_route")
     answer = {"action": "choose_route", "route": args.route, "quote_ref": quotes[args.route]["quote_ref"],
               "execution_mode": args.mode}
-    for key, value in (("style_id", args.style), ("note", args.note)):
+    for key, value in (("style_id", args.style), ("orientation", args.orientation),
+                       ("language", args.language), ("note", args.note)):
         if value:
             answer[key] = value
     angles = card["route_choice"].get("angles") or []

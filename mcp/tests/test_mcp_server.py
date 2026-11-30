@@ -61,7 +61,8 @@ def test_default_server_offers_only_the_core_tools(platform):
 def test_every_tool_declares_object_schemas_and_honest_hints(platform):
     from unfoldx_mcp.contracts import TOOLSETS
     tools = {tool.name: tool for tool in _session(lambda client: client.list_tools(), toolsets=set(TOOLSETS)).tools}
-    assert len(tools) == 28
+    assert len(tools) == 25
+    assert "superfast" not in set(TOOLSETS)
     for tool in tools.values():
         assert tool.input_schema["type"] == "object"
         assert tool.output_schema["type"] == "object" and tool.output_schema["oneOf"]
@@ -327,3 +328,31 @@ def test_publish_tool_prepares_outside_the_web_card(platform):
     assert intent["state"] == "created" and intent["handoff_url"]
     status = _call("unfoldx_publish", {"method": "status", "intent_id": intent["intent_id"]}, toolsets={"publish"})
     assert status.structured_content["data"]["intent_id"] == intent["intent_id"]
+
+
+def test_run_submit_and_answer_accept_scene_style_orientation_language_and_auto_approve(platform):
+    _logged_in(platform)
+    submitted = _call("unfoldx_run_submit", {
+        "command_id": "cmd-mcp-scene-01",
+        "goal": "讲清楚毛利率",
+        "scene_choice": "finance",
+        "style_choice": "finance-ledger",
+        "orientation": "vertical",
+        "language": "Chinese",
+        "auto_approve": True,
+    })
+    assert submitted.is_error is False, submitted.structured_content
+    answered = _call("unfoldx_run_answer", {
+        "run_id": RUN,
+        "question_id": "q-route",
+        "answer": {
+            "action": "choose_route",
+            "route": "fine",
+            "quote_ref": "qr-1",
+            "execution_mode": "autonomous",
+            "style_id": "finance-ledger",
+            "orientation": "vertical",
+            "language": "中文",
+        },
+    })
+    assert answered.is_error is False, answered.structured_content
