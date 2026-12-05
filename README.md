@@ -1,8 +1,8 @@
-# UnfoldX
+# 小开物 (UnfoldX)
 
-> Delegate explainer videos to the UnfoldX main agent and follow them to the finished film.
+> Delegate explainer videos to the 小开物 (UnfoldX) main agent and follow them to the finished film.
 
-Thin clients and the open API contract for [UnfoldX](https://unfoldx.ai): a CLI, an MCP
+Thin clients and the open API contract for [小开物 (UnfoldX)](https://www.xiaokaiwu.com/): a CLI, an MCP
 server and agent skills. No engine internals.
 
 ## Layout
@@ -39,9 +39,9 @@ server; it uses the CLI's login. See `mcp/README.md`.
 
 ## Browser extension
 
-开物 UnfoldX 极速成片 turns the page you are reading, selected text or a screenshot into an explainer
+小开物 极速成片 turns the page you are reading, selected text or a screenshot into an explainer
 video in the browser side panel. It is under review on the Chrome Web Store; until it is listed,
-download the zip from the [latest extension release](https://github.com/unfoldx-ai/unfoldx/releases/tag/extension-v0.9.4)
+download the zip from the [latest extension release](https://github.com/unfoldx-ai/unfoldx/releases)
 and load it unpacked (`chrome://extensions` → Developer mode → Load unpacked). The release notes
 have step-by-step instructions. The extension source is not in this repository.
 

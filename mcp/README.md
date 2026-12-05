@@ -1,6 +1,6 @@
 # unfoldx-mcp
 
-A stdio MCP server that exposes the UnfoldX public API (`unfoldx.v2`) as MCP tools.
+A stdio MCP server that exposes the [小开物 (UnfoldX)](https://www.xiaokaiwu.com/) public API (`unfoldx.v2`) as MCP tools.
 It reuses the `unfoldx` CLI's API client and credential store. Log in once with the
 CLI (`unfoldx login`); the server reads that credential for the same API base on
 every call, so it picks up a new login without a restart. It never prints the token.
