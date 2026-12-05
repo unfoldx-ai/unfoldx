@@ -1,7 +1,7 @@
 # unfoldx CLI reference (`unfoldx.v2`)
 
 The CLI is a thin client of [`../cli/src/unfoldx_cli/openapi.json`](../cli/src/unfoldx_cli/openapi.json). A **workspace**
-is one conversation with the UnfoldX main agent; a **run** is one message to it,
+is one conversation with the 小开物 (UnfoldX) main agent; a **run** is one message to it,
 followed to its film.
 
 ## Commands

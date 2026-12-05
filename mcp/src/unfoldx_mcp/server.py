@@ -33,7 +33,7 @@ from . import __version__
 from .contracts import (DEFAULT_TOOLSETS, TOOLS, TOOLSETS, description, hints, operation_for, operation_input_schema,
                         operation_output_schema, operations, output_schema, tool_input_schema)
 
-INSTRUCTIONS = """UnfoldX turns a topic or material into an explainer video through its main agent.
+INSTRUCTIONS = """小开物 (UnfoldX) turns a topic or material into an explainer video through its main agent.
 A run is one message to that agent. Start one with unfoldx_run_submit (upload local files first with
 unfoldx_material_upload; pass workspace_id to follow up, e.g. "make the opening shorter"). Choose command_id
 BEFORE calling submit and reuse it on every retry; on an unknown outcome call unfoldx_run_get method=command.
@@ -160,7 +160,7 @@ def build_server(*, toolsets: set[str] | frozenset[str] = DEFAULT_TOOLSETS, read
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description='UnfoldX stdio MCP server')
+    parser = argparse.ArgumentParser(description='小开物 (UnfoldX) stdio MCP server')
     parser.add_argument('--toolsets', help='comma-separated toolsets, or all; default core. Available: ' + ','.join(TOOLSETS))
     parser.add_argument('--read-only', action='store_true', help='expose read-only tools and reject direct calls to disabled writes')
     args = parser.parse_args()
