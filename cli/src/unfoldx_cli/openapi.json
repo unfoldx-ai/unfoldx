@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "UnfoldX public API",
-    "version": "2.10.0",
+    "version": "2.10.1",
     "summary": "Delegate explainer videos to the UnfoldX main agent and follow them to the finished film.",
     "description": "The single contract for the `unfoldx` CLI, the `unfoldx-mcp` server and any other client.\n\n* Every response is the `unfoldx.v2` envelope: `data` when `ok` is true, `error` otherwise.\n  Responses carry `Cache-Control: no-store`.\n* `error.type` is a closed set that clients map to exit codes; `error.code` is the precise reason.\n* Public ids only: workspace ids, `run_…`, `<run_id>.video|cover`, `mat_…`, `cred_…`.\n* A workspace is one main-agent conversation; a run is one message to it.\n* Writes run through the same services as the web. `POST /v2/runs` needs an `Idempotency-Key`\n  (the client's command id): the same key and body return the same run, a changed body is 409.\n* A route card is answered on the user's behalf only within the credential's budget; above it the\n  answer is `needs_input/approval_required` with the `approval_url` where the user confirms.\n* Publishing requires explicit publish:confirm scope and a current publish card.\n* Clients name themselves on every request with `X-Unfoldx-Client` (`cli` or `mcp`,\n  `#/components/parameters/UnfoldxClient`).\n"
   },
@@ -5959,9 +5959,9 @@
               },
               "angles": {
                 "type": "array",
-                "description": "present when the agent offers 2-3 explanation angles; the first is the recommended one, and the answer names one by angle_id",
+                "description": "present when the agent offers 2-4 explanation angles; the first is the recommended one, and the answer names one by angle_id",
                 "minItems": 2,
-                "maxItems": 3,
+                "maxItems": 4,
                 "items": {
                   "type": "object",
                   "required": [
