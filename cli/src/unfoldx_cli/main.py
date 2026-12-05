@@ -45,7 +45,7 @@ def _add_global_options(parser: argparse.ArgumentParser, *, suppress: bool) -> N
 def build_parser() -> argparse.ArgumentParser:
     parser = Parser(
         prog="unfoldx",
-        description="Delegate explainer videos to the UnfoldX main agent and follow them to the finished film.",
+        description="Delegate explainer videos to the 小开物 (UnfoldX) main agent and follow them to the finished film.",
     )
     parser.add_argument("--version", action="version", version=f"unfoldx {__version__}")
     _add_global_options(parser, suppress=False)

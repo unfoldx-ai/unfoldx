@@ -1,12 +1,12 @@
 ---
 name: publish-with-extension
-description: Hand a finished UnfoldX film to the user's browser extension so it can be published to 抖音 / 小红书 / B站 / 视频号. Use when the user asks to publish, post or upload a finished film to one of those platforms, or asks why the publish card cannot be answered from the CLI or MCP.
+description: Hand a finished 小开物 (UnfoldX) film to the user's browser extension so it can be published to 抖音 / 小红书 / B站 / 视频号. Use when the user asks to publish, post or upload a finished film to one of those platforms, or asks why the publish card cannot be answered from the CLI or MCP.
 ---
 
 # publish-with-extension
 
-The UnfoldX CLI and MCP can make and download a film, but they **cannot publish it**. Publishing to an outside
-platform happens in the user's own browser: the UnfoldX extension fills that platform's upload page, and the user
+The 小开物 (UnfoldX) CLI and MCP can make and download a film, but they **cannot publish it**. Publishing to an outside
+platform happens in the user's own browser: the 小开物 极速成片 extension fills that platform's upload page, and the user
 presses 发布. This skill is the handover, not a publish command.
 
 ## What the agent cannot do (say it plainly, do not try)
