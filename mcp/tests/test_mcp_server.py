@@ -183,6 +183,16 @@ def test_output_schema_rejects_a_malformed_server_run(platform, monkeypatch):
     assert result.is_error and result.structured_content['error']['code'] == 'invalid_response'
 
 
+def test_a_route_card_offering_four_angles_comes_back_to_the_agent(platform):
+    _logged_in(platform)
+    platform.run_states = ["waiting_input"]
+    platform.angles = [{"id": f"angle-{n}", "title": f"角度 {n}", "pitch": "换个切入点"} for n in range(1, 5)]
+    result = _call("unfoldx_run_get", {"method": "questions", "run_id": RUN})
+    assert not result.is_error, result.structured_content
+    card = result.structured_content["data"]["questions"][0]["route_choice"]
+    assert [angle["id"] for angle in card["angles"]] == ["angle-1", "angle-2", "angle-3", "angle-4"]
+
+
 def test_resource_tools_validate_before_writing_and_explain_scopes(platform):
     from unfoldx_mcp.contracts import TOOLSETS
     _logged_in(platform)
