@@ -45,10 +45,11 @@ and validates its actual response schema from `unfoldx_cli/openapi.json`, packag
 the tool adapter does not maintain a second response model. Workspace listing supports
 `limit`, `cursor`, `query` and `state`; keep filters unchanged when following `next_cursor`.
 
-Tools that do several things of one kind take `method`. In `--read-only` mode, mixed tools expose their read methods. By default the server offers the 11 `core` tools:
+Tools that do several things of one kind take `method`. In `--read-only` mode, mixed tools expose their read methods. By default the server offers the 12 `core` tools:
 
 | Tool | Does |
 | --- | --- |
+| `unfoldx_whoami` | the credential in use: id, client name, scopes, credit budget and expiry |
 | `unfoldx_capabilities` | operations, routes, budget and the skill catalog open to this credential |
 | `unfoldx_credits` | what this key can still approve today: wallet, caps, rolling-24h remainder, `auto_approve_limit` |
 | `unfoldx_catalog` (`method`: styles, voices, covers) | selectable styles, voices and cover prices |
@@ -70,8 +71,8 @@ Add domains with `--toolsets core,works,…`, or `--toolsets all`:
 | `settings` | `unfoldx_settings_get`, `unfoldx_settings_update` (`method`: preferences, pronunciations) |
 | `brands` | `unfoldx_brands_get`, `unfoldx_brand_write` (`method`: create, update, asset_create, asset_update) |
 
-0.8.0 renamed the 0.7.0 tools with no aliases: `unfoldx_whoami` → `unfoldx_capabilities` (scopes and budget) or
-`unfoldx_credits`; `unfoldx_run_status/events/questions/result/usage` and `unfoldx_command_get` →
+0.8.0 renamed the 0.7.0 tools with no aliases (`unfoldx_whoami` was later restored for `GET /v2/me` alongside
+`unfoldx_capabilities` and `unfoldx_credits`): `unfoldx_run_status/events/questions/result/usage` and `unfoldx_command_get` →
 `unfoldx_run_get` with that `method`; `unfoldx_workspaces_list`/`unfoldx_workspace_get` → `unfoldx_workspaces`;
 `unfoldx_material_get`/`unfoldx_materials_list` → `unfoldx_materials`; `unfoldx_artifact_get`/`unfoldx_artifact_access`
 → `unfoldx_work_export`; the per-resource tools → the toolset tools above. The publishing tools are gone: the
