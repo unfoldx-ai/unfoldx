@@ -185,7 +185,10 @@ class FakePlatform:
             return self.envelope({"credential_id": "cred_0123456789abcdef", "revoked": True})
         if path == "/api/v2/me":
             return self.envelope({"credential_id": "cred_0123456789abcdef", "client_name": "unfoldx-cli test",
-                                  "scopes": ["capabilities:read", "runs:read"]})
+                                  "scopes": ["capabilities:read", "runs:read"],
+                                  "budget": {"route_credit_cap": 300, "daily_credit_cap": 1000},
+                                  "created_at": "2026-11-01T00:00:00Z", "expires_at": "2027-01-30T00:00:00Z",
+                                  "last_used_at": "2026-11-20T08:00:00Z", "revoked": False})
         if method == "POST" and (written := self.write(method, path, headers, body)) is not None:
             return written
         if path.startswith("/api/v2/materials/"):

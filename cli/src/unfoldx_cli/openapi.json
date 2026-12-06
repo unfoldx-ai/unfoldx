@@ -200,7 +200,10 @@
           "403": {
             "$ref": "#/components/responses/Error"
           }
-        }
+        },
+        "x-scope": "capabilities:read",
+        "x-idempotent": true,
+        "x-destructive": false
       },
       "delete": {
         "operationId": "logout",
@@ -5545,24 +5548,38 @@
         "format": "date-time"
       },
       "Scope": {
-        "enum": [
-          "capabilities:read",
-          "materials:write",
-          "runs:create",
-          "runs:read",
-          "runs:answer",
-          "runs:cancel",
-          "artifacts:read",
-          "usage:read",
-          "publish:confirm",
-          "materials:read",
-          "covers:write",
-          "speech:write",
-          "settings:read",
-          "settings:write",
-          "brands:read",
-          "brands:write",
-          "share:write"
+        "anyOf": [
+          {
+            "enum": [
+              "capabilities:read",
+              "materials:write",
+              "runs:create",
+              "runs:read",
+              "runs:answer",
+              "runs:cancel",
+              "artifacts:read",
+              "usage:read",
+              "publish:confirm",
+              "materials:read",
+              "covers:write",
+              "speech:write",
+              "settings:read",
+              "settings:write",
+              "brands:read",
+              "brands:write",
+              "share:write",
+              "topics:read",
+              "topics:write",
+              "schedules:read",
+              "schedules:write",
+              "publish:read",
+              "publish:write"
+            ]
+          },
+          {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]*:[a-z][a-z0-9_]*$"
+          }
         ]
       },
       "Budget": {
@@ -7296,6 +7313,12 @@
     }
   },
   "x-mcp-tools": {
+    "unfoldx_whoami": {
+      "toolset": "core",
+      "operations": {
+        "": "me"
+      }
+    },
     "unfoldx_capabilities": {
       "toolset": "core",
       "operations": {

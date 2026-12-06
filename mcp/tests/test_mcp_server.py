@@ -14,8 +14,8 @@ sys.path[:0] = [str(UNFOLDX / "cli" / "tests")]
 
 from fake_platform import FILM, RUN, TOKEN, serve  # noqa: E402
 
-CORE_READS = {"unfoldx_capabilities", "unfoldx_credits", "unfoldx_catalog", "unfoldx_workspaces", "unfoldx_run_get",
-              "unfoldx_materials"}
+CORE_READS = {"unfoldx_whoami", "unfoldx_capabilities", "unfoldx_credits", "unfoldx_catalog", "unfoldx_workspaces",
+              "unfoldx_run_get", "unfoldx_materials"}
 CORE_WRITES = {"unfoldx_material_upload", "unfoldx_work_export", "unfoldx_run_submit", "unfoldx_run_answer",
                "unfoldx_run_cancel"}
 
@@ -61,7 +61,7 @@ def test_default_server_offers_only_the_core_tools(platform):
 def test_every_tool_declares_object_schemas_and_honest_hints(platform):
     from unfoldx_mcp.contracts import TOOLSETS
     tools = {tool.name: tool for tool in _session(lambda client: client.list_tools(), toolsets=set(TOOLSETS)).tools}
-    assert len(tools) == 25
+    assert len(tools) == 26
     assert "superfast" not in set(TOOLSETS)
     for tool in tools.values():
         assert tool.input_schema["type"] == "object"
@@ -97,6 +97,115 @@ def test_capabilities_with_fields_this_client_does_not_know_still_come_back(plat
     capabilities = _call("unfoldx_capabilities")
     assert capabilities.is_error is False, capabilities.structured_content
     assert capabilities.structured_content["data"]["skills"][0]["id"] == "explain"
+
+
+def test_whoami_returns_the_active_credential_including_in_readonly_mode(platform):
+    _logged_in(platform)
+    me = _call("unfoldx_whoami")
+    assert me.is_error is False, me.structured_content
+    assert me.structured_content["data"]["credential_id"] == "cred_0123456789abcdef"
+    assert me.structured_content["data"]["client_name"] == "unfoldx-cli test"
+    assert me.structured_content["data"]["revoked"] is False
+
+    readonly_tools = {t.name: t for t in _session(lambda c: c.list_tools(), read_only=True).tools}
+    assert "unfoldx_whoami" in readonly_tools
+    assert readonly_tools["unfoldx_whoami"].annotations.read_only_hint is True
+    assert readonly_tools["unfoldx_whoami"].annotations.destructive_hint is False
+    assert readonly_tools["unfoldx_whoami"].annotations.idempotent_hint is True
+    assert "capabilities:read" in readonly_tools["unfoldx_whoami"].description
+    readonly_me = _call("unfoldx_whoami", read_only=True)
+    assert readonly_me.is_error is False, readonly_me.structured_content
+    assert readonly_me.structured_content["data"]["credential_id"] == "cred_0123456789abcdef"
+
+
+def test_capabilities_accepts_production_payload_with_all_published_scopes(platform, monkeypatch):
+    _logged_in(platform)
+    original = platform.handle
+    production_capabilities = {
+        "api": "unfoldx.v2",
+        "min_client_version": "0.6.0",
+        "budget": {"daily_credit_cap": 1000, "route_credit_cap": 300},
+        "scopes": [
+            "capabilities:read", "materials:write", "runs:create", "runs:read", "runs:answer", "runs:cancel",
+            "artifacts:read", "usage:read", "publish:confirm", "materials:read",
+            "covers:write", "speech:write", "settings:read", "settings:write",
+            "brands:read", "brands:write", "share:write",
+            "topics:read", "topics:write", "schedules:read", "schedules:write",
+            "publish:read", "publish:write",
+            "analytics:read",  # future server scope must not break older MCP clients
+        ],
+        "operations": [
+            "GET /capabilities", "GET /me", "DELETE /me",
+            "GET /brands", "POST /brands",
+            "GET /topics", "POST /topics/subscriptions",
+            "GET /schedules", "POST /schedules",
+            "POST /publish-intents", "GET /publish-intents/{id}",
+        ],
+        "routes": [
+            {"route": "template", "label": "模板制作", "label_en": "Template"},
+            {"route": "fine", "label": "精细制作", "label_en": "Fine"},
+            {"route": "json_kit", "label": "极速成片", "label_en": "Quick"},
+        ],
+        "skills": [
+            {
+                "id": "explain_material",
+                "title": "把资料讲成视频",
+                "says": "把这份资料做成一条讲解视频",
+                "roles": ["kai", "jiang"],
+                "routes": ["template", "fine"],
+                "needs": ["upload_material", "route_propose"],
+                "paid": True,
+                "examples": [
+                    {
+                        "text": "把这份财报 PDF 做成 2 分钟讲解视频",
+                        "title": "财报一图看懂",
+                        "poster": "https://cdn.example.invalid/poster.jpg",
+                        "video": "https://cdn.example.invalid/demo.mp4",
+                    },
+                ],
+            },
+            {
+                "id": "viral_film",
+                "title": "爆款短视频",
+                "says": "帮我做一条爆款风格短视频",
+                "roles": ["jiang"],
+                "routes": ["json_kit"],
+                "needs": ["route_propose"],
+                "paid": True,
+                "examples": [
+                    {
+                        "text": "讲清楚为什么咖啡越喝越困",
+                        "title": "咖啡为什么越喝越困",
+                        "poster": "https://cdn.example.invalid/coffee.jpg",
+                    },
+                ],
+            },
+            {
+                "id": "publish_film",
+                "title": "发布成片",
+                "says": "帮我把这条视频发布到抖音",
+                "roles": ["chuan"],
+                "routes": [],
+                "needs": ["publish_prepare"],
+                "paid": False,
+                "examples": [{"text": "把最新一条视频发到抖音"}],
+            },
+        ],
+    }
+
+    def handle(method, path, query, headers, body):
+        if path == "/api/v2/capabilities":
+            return platform.envelope(production_capabilities)
+        return original(method, path, query, headers, body)
+
+    monkeypatch.setattr(platform, "handle", handle)
+    capabilities = _call("unfoldx_capabilities")
+    assert capabilities.is_error is False, capabilities.structured_content
+    data = capabilities.structured_content["data"]
+    assert data["min_client_version"] == "0.6.0"
+    assert {"topics:read", "schedules:write", "publish:write", "analytics:read"} <= set(data["scopes"])
+    assert "POST /publish-intents" in data["operations"]
+    assert [s["id"] for s in data["skills"]] == ["explain_material", "viral_film", "publish_film"]
 
 
 def test_business_failures_are_tool_errors_with_the_same_envelope(platform):
