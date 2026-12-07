@@ -2,7 +2,7 @@
 slug: unfoldx
 name: unfoldx
 displayName: UnfoldX — AI Explainer Video Generator (PDF, Docs & URLs to Video)
-version: 0.11.2
+version: 0.11.3
 description: Delegate AI explainer video production to UnfoldX from a topic, PDF, Markdown/doc file, or web URL. Tracks runs with resumable cursors, handles interactive route/storyboard/budget cards, downloads finished MP4 videos, covers, and ZIP exports, manages materials/voices/covers/credits/brand preferences, and supports on-demand installation of the `unfoldx` CLI and `unfoldx-mcp` server. Use when the user asks to turn a document, paper, article, or idea into an explainer video, check UnfoldX run progress or remaining credits, revise an existing video, or export finished assets.
 ---
 
