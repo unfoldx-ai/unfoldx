@@ -1,0 +1,25 @@
+# Smithery configuration file: https://smithery.ai/docs/config#smitheryyaml
+startCommand:
+  type: stdio
+  configSchema:
+    type: object
+    properties:
+      unfoldxToken:
+        type: string
+        description: "UnfoldX API token (UNFOLDX_TOKEN). Optional for tool discovery; required to submit runs and access account resources."
+      unfoldxApiBase:
+        type: string
+        default: "https://api.unfoldx.ai/api"
+        description: "UnfoldX API base URL (defaults to https://api.unfoldx.ai/api)."
+    required: []
+  commandFunction: |-
+    (config) => {
+      const env = {};
+      if (config.unfoldxToken) env.UNFOLDX_TOKEN = config.unfoldxToken;
+      if (config.unfoldxApiBase) env.UNFOLDX_API_BASE = config.unfoldxApiBase;
+      return {
+        command: "unfoldx-mcp",
+        args: [],
+        env,
+      };
+    }
