@@ -47,13 +47,32 @@ unfoldx login                          # login once; MCP reuses the CLI credenti
 claude mcp add unfoldx -- unfoldx-mcp  # Claude Code (or codex / gemini / qwen mcp add)
 ```
 
-See [`mcp/README.md`](mcp/README.md) for Cursor, Kimi Code, DeepSeek Harness, and full toolset options (`--toolsets all`).
+Or add the standard `mcpServers` JSON config (for Claude Desktop, Cursor, Kimi Code, ModelScope, Smithery, etc.):
+
+```json
+{
+  "mcpServers": {
+    "unfoldx": {
+      "command": "uvx",
+      "args": ["unfoldx-mcp"],
+      "env": {
+        "UNFOLDX_TOKEN": "<your-unfoldx-token>"
+      }
+    }
+  }
+}
+```
+
+See [`mcp/README.md`](mcp/README.md) for DeepSeek Harness and full toolset options (`--toolsets all`).
 
 ### 3. Install as an Agent Skill
 
 ```bash
 # Multi-host Agent Skills (Claude Code / Cursor / Codex / Antigravity)
 npx skills add unfoldx-ai/unfoldx
+
+# ClawHub (OpenClaw)
+clawhub install unfoldx
 
 # WorkBuddy / Tencent SkillHub (China)
 skillhub install unfoldx
