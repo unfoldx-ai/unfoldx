@@ -90,8 +90,8 @@ Preferences and pronunciation writes are read-modify-write with the current revi
 Keep unrelated fields and respect consent. Brand image assets must reference the user's uploaded material.
 
 Use `catalogs styles` to inspect available scenes (`scenes[]`) and styles (`styles[]`, where `fast: true` marks fast
-non-Pro JSON styles). On `runs submit`, you may pass `--scene`, `--style`, `--orientation`, `--language`, and
-`--auto-approve` (only when the user asks to skip route-card confirmation for fast non-Pro JSON styles within the key's
+styles). On `runs submit`, you may pass `--scene`, `--style`, `--orientation`, `--language`, and
+`--auto-approve` (only when the user asks to skip route-card confirmation for fast styles within the key's
 credit budget; Pro styles or over-budget quotes still pause with an approval URL).
 
 Publishing to 抖音 / 小红书 / B站 / 视频号 is not something this CLI does: hand the film to the user's browser

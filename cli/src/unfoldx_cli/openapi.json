@@ -634,7 +634,7 @@
                   "auto_approve": {
                     "type": "boolean",
                     "default": false,
-                    "description": "When true (requires runs:answer scope), automatically confirm the route card within the API key budget for fast non-Pro JSON styles so the video renders directly without a manual confirmation step. Pro styles or over-budget quotes still pause for confirmation."
+                    "description": "When true (requires runs:answer scope), automatically confirm the route card within the API key budget for fast styles so the video renders directly without a manual confirmation step. Pro styles or over-budget quotes still pause for confirmation."
                   }
                 }
               }

@@ -144,7 +144,7 @@ def test_capabilities_accepts_production_payload_with_all_published_scopes(platf
         "routes": [
             {"route": "template", "label": "模板制作", "label_en": "Template"},
             {"route": "fine", "label": "精细制作", "label_en": "Fine"},
-            {"route": "json_kit", "label": "极速成片", "label_en": "Quick"},
+            {"route": "fast", "label": "极速成片", "label_en": "Fast"},
         ],
         "skills": [
             {
@@ -169,7 +169,7 @@ def test_capabilities_accepts_production_payload_with_all_published_scopes(platf
                 "title": "爆款短视频",
                 "says": "帮我做一条爆款风格短视频",
                 "roles": ["jiang"],
-                "routes": ["json_kit"],
+                "routes": ["fast"],
                 "needs": ["route_propose"],
                 "paid": True,
                 "examples": [
@@ -475,3 +475,17 @@ def test_run_submit_and_answer_accept_scene_style_orientation_language_and_auto_
         },
     })
     assert answered.is_error is False, answered.structured_content
+
+
+def test_catalog_styles_accepts_clean_payload_and_instructions_hide_engine_names(platform):
+    _logged_in(platform)
+    catalog = _call("unfoldx_catalog", {"method": "styles"})
+    assert catalog.is_error is False, catalog.structured_content
+    data = catalog.structured_content["data"]
+    assert [s["id"] for s in data["styles"]] == ["finance-ledger", "ppt-slides", "cinematic-pro"]
+    assert data["scenes"][0]["fast_styles"] == ["finance-ledger"]
+
+    from unfoldx_mcp.server import INSTRUCTIONS
+    lowered = INSTRUCTIONS.lower()
+    for forbidden in ("json_kit", "json-video-kit", "non-pro json"):
+        assert forbidden not in lowered

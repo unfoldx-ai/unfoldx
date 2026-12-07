@@ -58,7 +58,8 @@ def build_parser() -> argparse.ArgumentParser:
             dest=f"{name}_command", required=True)
 
     login = sub.add_parser("login", help="authorize this machine in the browser (device code)", parents=[common])
-    login.add_argument("--client-name", help="name shown on the approval page (default: unfoldx-cli @ host)")
+    login.add_argument("--name", "--client-name", dest="client_name",
+                       help="key name shown on the approval page (default: unfoldx-cli <version> @ <hostname>)")
     sub.add_parser("logout", help="revoke this machine's credential and forget it", parents=[common])
     sub.add_parser("whoami", help="the credential in use: scopes, budget, expiry", parents=[common])
     sub.add_parser("capabilities", help="operations, routes and limits open to this credential", parents=[common])
@@ -87,7 +88,7 @@ def build_parser() -> argparse.ArgumentParser:
     submit.add_argument("--orientation", choices=("horizontal", "vertical"), help="horizontal (16:9) or vertical (9:16)")
     submit.add_argument("--language", choices=("Chinese", "English"), help="narration language")
     submit.add_argument("--auto-approve", action="store_true", default=None,
-                        help="auto-confirm fast non-Pro JSON styles within the key's budget without a route card pause")
+                        help="auto-confirm fast styles within the key's budget without a route card pause")
     submit.add_argument("--input-json", help="the request as JSON from a file or - (instead of flags)")
     submit.add_argument("--command-id", help="idempotency key to use (default: remembered per request)")
     submit.add_argument("--new", action="store_true", help="start a new command even if this one ran before")

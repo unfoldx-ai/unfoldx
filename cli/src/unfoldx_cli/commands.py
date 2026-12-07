@@ -24,9 +24,26 @@ _STOP_STATES = {"completed", "failed", "cancelled", "waiting_input"}
 # -- account ---------------------------------------------------------------------
 
 
+_MAX_CLIENT_NAME_LENGTH = 80
+
+
+def _resolve_client_name(raw: str | None) -> str:
+    if raw is None:
+        return f"unfoldx-cli {__version__} @ {socket.gethostname()}"[:_MAX_CLIENT_NAME_LENGTH]
+    name = raw.strip()
+    if not name:
+        raise UnfoldxError("usage", "--name must not be empty.", code="invalid_arguments")
+    if any(ord(ch) < 32 or ord(ch) == 127 for ch in name):
+        raise UnfoldxError("usage", "--name cannot contain control characters.", code="invalid_arguments")
+    if len(name) > _MAX_CLIENT_NAME_LENGTH:
+        raise UnfoldxError("usage", f"--name must be at most {_MAX_CLIENT_NAME_LENGTH} characters.",
+                           code="invalid_arguments")
+    return name
+
+
 def cmd_login(args, settings: Settings, emit: Emitter) -> int:
+    name = _resolve_client_name(args.client_name)
     client = ApiClient(settings.api_base, None, settings.timeout_sec, client="cli")
-    name = args.client_name or f"unfoldx-cli {__version__} @ {socket.gethostname()}"[:80]
     grant = client.post("/v2/auth/device", {"client_name": name})
     emit.note(f"Open {grant['verification_uri_complete']} and approve code {grant['user_code']}.")
     interval = max(float(grant.get("interval", 5)), 0.0)
