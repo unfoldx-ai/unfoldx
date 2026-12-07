@@ -65,6 +65,14 @@ Or add the standard `mcpServers` JSON config (for Claude Desktop, Cursor, Kimi C
 
 See [`mcp/README.md`](mcp/README.md) for DeepSeek Harness and full toolset options (`--toolsets all`).
 
+#### Glama MCP Server Listing
+
+[![unfoldx-mcp MCP server](https://glama.ai/mcp/servers/unfoldx-ai/unfoldx/badge)](https://glama.ai/mcp/servers/unfoldx-ai/unfoldx)
+
+View [`unfoldx-mcp` on Glama](https://glama.ai/mcp/servers/unfoldx-ai/unfoldx) to:
+- browse the server's tools and check its quality score
+- test the server online using [MCP Inspector](https://glama.ai/mcp/inspector)
+
 ### 3. Install as an Agent Skill
 
 ```bash
