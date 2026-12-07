@@ -36,6 +36,49 @@ def test_login_keeps_polling_through_a_transient_server_error(cli, platform):
     assert out["data"]["credential_id"] == "cred_0123456789abcdef"
 
 
+def test_login_name_option_passes_custom_client_name(cli, platform):
+    code, out, _ = cli("login", "--name", "  WorkBuddy MacBook  ")
+    assert code == 0, out
+    assert [body for method, path, body in platform.requests if path.endswith("/auth/device")] == [
+        {"client_name": "WorkBuddy MacBook"}]
+
+
+def test_login_without_name_uses_default_version_and_hostname(cli, platform, monkeypatch):
+    from unfoldx_cli import __version__, commands
+    monkeypatch.setattr(commands.socket, "gethostname", lambda: "dev-macbook.local")
+    code, out, _ = cli("login")
+    assert code == 0, out
+    assert [body for method, path, body in platform.requests if path.endswith("/auth/device")] == [
+        {"client_name": f"unfoldx-cli {__version__} @ dev-macbook.local"[:80]}]
+
+    long_host = "h" * 100
+    monkeypatch.setattr(commands.socket, "gethostname", lambda: long_host)
+    code, out, _ = cli("login")
+    assert code == 0, out
+    sent = [body for method, path, body in platform.requests if path.endswith("/auth/device")][-1]["client_name"]
+    assert len(sent) == 80 and sent.startswith(f"unfoldx-cli {__version__} @ ")
+
+
+def test_login_rejects_empty_control_or_overlong_name(cli, platform):
+    for bad in ("", "   ", "WorkBuddy\nMacBook", "bad\x00name", "x" * 81):
+        code, out, _ = cli("login", "--name", bad)
+        assert code == 2, (bad, code, out)
+        assert out["error"]["type"] == "usage" and out["error"]["code"] == "invalid_arguments"
+    assert platform.requests == []
+
+
+def test_catalogs_styles_renders_clean_styles_without_internal_fields(cli, platform, capsys):
+    _login(cli)
+    code, out, _ = cli("catalogs", "styles")
+    assert code == 0, out
+    assert [s["id"] for s in out["data"]["styles"]] == ["finance-ledger", "ppt-slides", "cinematic-pro"]
+    assert out["data"]["scenes"][0]["id"] == "finance"
+    from unfoldx_cli.output import Emitter
+    Emitter(False).result(out["data"])
+    text = capsys.readouterr().out
+    assert "finance-ledger  财经账本" in text and "cinematic-pro  电影感" in text
+
+
 def test_a_dropped_connection_is_retried(cli, platform, monkeypatch):
     _login(cli)
     from unfoldx_cli import api

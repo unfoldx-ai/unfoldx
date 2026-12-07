@@ -244,6 +244,19 @@ class FakePlatform:
                                   "added_later": 1})
         if path == "/api/v2/credits":
             return self.envelope(self.credits)
+        if path == "/api/v2/catalogs/styles":
+            return self.envelope({
+                "styles": [
+                    {"id": "finance-ledger", "name": "财经账本", "fast": True, "pro": False, "tier": "fast"},
+                    {"id": "ppt-slides", "name": "极简幻灯片", "fast": True, "pro": False, "tier": "fast"},
+                    {"id": "cinematic-pro", "name": "电影感", "fast": False, "pro": True, "tier": "pro"},
+                ],
+                "scenes": [
+                    {"id": "finance", "name": "财经分析", "need": "财报与数据拆解",
+                     "recommended_styles": ["finance-ledger", "cinematic-pro"],
+                     "fast_styles": ["finance-ledger"]},
+                ],
+            })
         if path == "/api/v2/workspaces":
             return self.fail(403, "auth_failed", "insufficient_scope", "该凭据没有 runs:read 权限")
         if path == f"/api/v2/runs/{RUN}/events":

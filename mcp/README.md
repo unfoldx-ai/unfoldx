@@ -97,7 +97,7 @@ withdrawing a public share and generating paid covers require `confirm=true`; `u
 
 `unfoldx_work_export` writes local files with the CLI's atomic no-clobber behavior;
 `overwrite=true` is an explicit replacement. Derived audio requires ffmpeg.
-Fast non-Pro JSON styles are selected via `unfoldx_catalog(method="styles")` and submitted through `unfoldx_run_submit`
+Fast styles are selected via `unfoldx_catalog(method="styles")` and submitted through `unfoldx_run_submit`
 with optional `scene_choice`, `style_choice`, `orientation`, `language`, and `auto_approve=true` (auto-confirms within
 the key's credit budget; Pro styles or over-budget quotes still pause with `approval_url`).
 

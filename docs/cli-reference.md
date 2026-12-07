@@ -8,7 +8,7 @@ followed to its film.
 
 | Command | Does |
 | --- | --- |
-| `login [--client-name NAME]` | Device login: prints a link and code, waits for approval in the browser, stores the token for this API base |
+| `login [--name NAME]` | Device login: prints a link and code, waits for approval in the browser, stores the token for this API base (`--client-name` is accepted as an alias; defaults to `unfoldx-cli <version> @ <hostname>`) |
 | `logout` | Revokes this machine's credential on the server and forgets it |
 | `whoami` | The credential in use: scopes, credit budget, expiry |
 | `capabilities` | Operations, routes and minimum client version for this credential |
@@ -181,7 +181,7 @@ deliverables use `route` in place of `plan`, and a publish deliverable also incl
 Inspect available scenes (`scenes[]`) and styles (`styles[]`, with `fast` and `pro` flags) via `unfoldx catalogs styles --json`.
 On `runs submit`, pass `--scene`, `--style`, `--orientation` (`horizontal` or `vertical`), and `--language` to pre-select
 generation settings. Pass `--auto-approve` (requires `runs:answer` scope) only when the user asks to skip route-card
-confirmation for fast non-Pro JSON styles within the API key's `auto_approve_limit`; Pro styles or quotes above the
+confirmation for fast styles within the API key's `auto_approve_limit`; Pro styles or quotes above the
 key's budget still pause with an `approval_url`.
 
 ## Publishing outside the web card

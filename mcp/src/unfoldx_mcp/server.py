@@ -46,9 +46,9 @@ back approval_required, give the user the approval_url: spending above the key's
 on the web, never by you.
 When it is completed, read method=result: completed ends one message, not necessarily a video (check ready and
 message). Save the film with unfoldx_work_export. method=usage shows what the run held and charged.
-Use unfoldx_catalog method=styles to discover scenes (scenes[]) and styles (styles[], including fast non-Pro JSON styles).
+Use unfoldx_catalog method=styles to discover scenes (scenes[]) and styles (styles[], including fast styles).
 Pass optional scene_choice, style_choice, orientation, language on unfoldx_run_submit; pass auto_approve=true only when
-the user wants fast non-Pro JSON production without a route-card pause (bounded by the key's auto_approve_limit; Pro
+the user wants fast-style production without a route-card pause (bounded by the key's auto_approve_limit; Pro
 styles or over-budget quotes still pause with approval_url).
 Export only saved exact subtitles; use the separately named transcript when timing is unavailable.
 If a call fails with not_logged_in, ask the user to run `unfoldx login` in a terminal."""
