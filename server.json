@@ -1,0 +1,41 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.unfoldx-ai/unfoldx",
+  "title": "UnfoldX — AI Explainer Video MCP Server",
+  "description": "Turn PDFs, docs, topics, and URLs into AI explainer videos with UnfoldX via stdio MCP tools.",
+  "websiteUrl": "https://www.xiaokaiwu.com/",
+  "repository": {
+    "url": "https://github.com/unfoldx-ai/unfoldx",
+    "source": "github",
+    "id": "1455992285"
+  },
+  "version": "0.11.2",
+  "packages": [
+    {
+      "registryType": "pypi",
+      "registryBaseUrl": "https://pypi.org",
+      "identifier": "unfoldx-mcp",
+      "version": "0.11.2",
+      "runtimeHint": "uvx",
+      "transport": {
+        "type": "stdio"
+      },
+      "environmentVariables": [
+        {
+          "name": "UNFOLDX_TOKEN",
+          "description": "UnfoldX API token (optional if logged in via `unfoldx login`)",
+          "isRequired": false,
+          "format": "string",
+          "isSecret": true
+        },
+        {
+          "name": "UNFOLDX_API_BASE",
+          "description": "Override UnfoldX API base URL (defaults to https://api.unfoldx.ai/api)",
+          "isRequired": false,
+          "format": "string",
+          "isSecret": false
+        }
+      ]
+    }
+  ]
+}

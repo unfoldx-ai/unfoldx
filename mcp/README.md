@@ -1,5 +1,7 @@
 # unfoldx-mcp
 
+<!-- mcp-name: io.github.unfoldx-ai/unfoldx -->
+
 A stdio MCP server that exposes the [小开物 (UnfoldX)](https://www.xiaokaiwu.com/) public API (`unfoldx.v2`) as MCP tools.
 It reuses the `unfoldx` CLI's API client and credential store. Log in once with the
 CLI (`unfoldx login`); the server reads that credential for the same API base on
