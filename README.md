@@ -18,7 +18,7 @@ Thin clients and the open API contract for **[小开物 (UnfoldX)](https://www.x
 ├── cli/                      # `unfoldx` CLI — stdlib-only HTTPS client (PyPI: unfoldx)
 ├── mcp/                      # `unfoldx-mcp` — stdio MCP server over the same client (PyPI: unfoldx-mcp)
 ├── skills/
-│   ├── xiaokaiwu/            # Unified all-in-one skill (CLI/MCP/extension setup + video + publish handover)
+│   ├── unfoldx/              # Unified all-in-one skill (CLI/MCP/extension setup + video + resource workflow)
 │   ├── doc-to-video/         # Core video creation & workspace/resource skill
 │   └── publish-with-extension/ # Browser extension multi-platform handover skill
 └── docs/                     # Full CLI & exit-code reference
@@ -56,7 +56,7 @@ See [`mcp/README.md`](mcp/README.md) for Cursor, Kimi Code, DeepSeek Harness, an
 npx skills add unfoldx-ai/unfoldx
 
 # WorkBuddy / Tencent SkillHub (China)
-skillhub install xiaokaiwu
+skillhub install unfoldx
 ```
 
 ## Environment & API Base
