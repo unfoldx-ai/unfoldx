@@ -3,7 +3,7 @@
 > **Turn PDFs, docs, topics, or URLs into finished explainer videos** via CLI, MCP, or Agent Skills.  
 > **小开物 (UnfoldX)** 官方开源工具集：一键将文档、PDF、网页链接或主题交给小开物主 Agent，自动生成高质量 AI 讲解视频与科普短片。
 
-Thin clients and the open API contract for **[小开物 (UnfoldX)](https://www.xiaokaiwu.com/)**: a zero-dependency CLI (`unfoldx`), a stdio MCP server (`unfoldx-mcp`), and portable Agent Skills (`SKILL.md`). No engine internals.
+Thin clients and the open API contract for **[小开物 (UnfoldX)](https://www.xiaokaiwu.com/?utm_source=mcp&utm_medium=referral&utm_campaign=github-readme)**: a zero-dependency CLI (`unfoldx`), a stdio MCP server (`unfoldx-mcp`), and portable Agent Skills (`SKILL.md`). No engine internals.
 
 ## What You Can Do / 核心能力
 
@@ -94,7 +94,7 @@ The public contract lives in `cli/src/unfoldx_cli/openapi.json` and is shipped w
 
 ## Browser Extension (`小开物 极速成片`)
 
-小开物 极速成片 turns the page you are reading, selected text, or a screenshot into an explainer video in the browser side panel, and pre-fills publishing forms for 抖音 / 小红书 / B站 / 视频号. Until Chrome Web Store review completes, download the zip from the [latest extension release](https://github.com/unfoldx-ai/unfoldx/releases) and load it unpacked (`chrome://extensions` → Developer mode → Load unpacked), or visit [xiaokaiwu.com/connections?tab=extension](https://www.xiaokaiwu.com/connections?tab=extension).
+小开物 极速成片 turns the page you are reading, selected text, or a screenshot into an explainer video in the browser side panel, and pre-fills publishing forms for 抖音 / 小红书 / B站 / 视频号. Until Chrome Web Store review completes, download the zip from the [latest extension release](https://github.com/unfoldx-ai/unfoldx/releases) and load it unpacked (`chrome://extensions` → Developer mode → Load unpacked), or visit [xiaokaiwu.com/connections?tab=extension](https://www.xiaokaiwu.com/connections?tab=extension&utm_source=mcp&utm_medium=referral&utm_campaign=github-readme).
 
 ## Design Principles
 

@@ -84,6 +84,15 @@ def test_reads_return_the_v2_envelope_as_structured_content_and_text(platform):
     assert json.loads(status.content[0].text) == status.structured_content
 
 
+def test_site_pages_handed_to_the_user_carry_the_mcp_utm_tags(platform):
+    _logged_in(platform)
+    platform.run_states = ["waiting_input"]
+    data = _status().structured_content["data"]
+    assert data["web_url"] == "https://unfoldx.ai/chat/ws_abc123?utm_source=mcp&utm_medium=app&utm_campaign=unfoldx-mcp"
+    # dev links are not the public site and stay as the API sent them
+    assert data["question"]["approval_url"] == "https://dev.unfoldx.ai/chat/abc123"
+
+
 def test_credits_tell_the_agent_how_much_it_may_approve_alone(platform):
     _logged_in(platform)
     credits = _call("unfoldx_credits")

@@ -114,8 +114,8 @@ def test_wait_on_a_run_waiting_with_no_question_it_can_answer_points_to_the_page
     platform.open_question = False
     code, out, err = cli("runs", "wait", RUN, "--interval", "0")
     assert code == 5 and (out["error"]["type"], out["error"]["code"]) == ("needs_input", "no_open_question")
-    assert out["error"]["details"]["web_url"] == "https://unfoldx.ai/chat/ws_abc123"
-    assert "https://unfoldx.ai/chat/ws_abc123" in out["error"]["message"]
+    assert out["error"]["details"]["web_url"] == "https://unfoldx.ai/chat/ws_abc123?utm_source=mcp&utm_medium=app&utm_campaign=unfoldx-cli"
+    assert "https://unfoldx.ai/chat/ws_abc123?utm_source=mcp&utm_medium=app&utm_campaign=unfoldx-cli." in out["error"]["message"]
 
 
 def test_wait_returns_the_result_and_download_writes_the_film(cli, platform, tmp_path):
@@ -345,7 +345,7 @@ def test_tty_submit_shows_the_page_where_the_user_can_watch_the_run(capsys):
     from unfoldx_cli.output import Emitter
     Emitter(False).result({'run':{'run_id':RUN,'workspace_id':'ws_abc123','web_url':'https://unfoldx.ai/chat/ws_abc123',
                                   'state':'queued','question':None,'settlement_status':'pending'},'idempotent_replay':False})
-    assert '网页: https://unfoldx.ai/chat/ws_abc123' in capsys.readouterr().out
+    assert '网页: https://unfoldx.ai/chat/ws_abc123?utm_source=mcp&utm_medium=app&utm_campaign=unfoldx-cli' in capsys.readouterr().out
 
 
 def test_a_corrupt_command_receipt_does_not_start_a_new_run(cli, platform, tmp_path):

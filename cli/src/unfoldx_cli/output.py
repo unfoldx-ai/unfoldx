@@ -13,6 +13,7 @@ import sys
 
 from . import SCHEMA
 from .errors import UnfoldxError
+from .links import CLI_CAMPAIGN, tag_site_links
 from .redact import redact, redact_text
 
 
@@ -24,18 +25,20 @@ class Emitter:
         print(redact_text(message), file=sys.stderr)
 
     def result(self, data: dict) -> None:
+        data = tag_site_links(data, CLI_CAMPAIGN)
         if self.json_mode:
             print(json.dumps(redact({"schema": SCHEMA, "ok": True, "data": data}), ensure_ascii=False))
         else:
             print("\n".join(_human(redact(data))))
 
     def error(self, err: UnfoldxError) -> None:
+        payload = tag_site_links(err.to_payload(), CLI_CAMPAIGN)
         if self.json_mode:
-            print(json.dumps(redact({"schema": SCHEMA, "ok": False, "error": err.to_payload()}), ensure_ascii=False))
+            print(json.dumps(redact({"schema": SCHEMA, "ok": False, "error": payload}), ensure_ascii=False))
             return
         print(redact_text(f"error[{err.type}/{err.code}]: {err.message}"), file=sys.stderr)
-        if err.details:
-            print("\n".join(_human(redact(err.details))), file=sys.stderr)
+        if payload.get("details"):
+            print("\n".join(_human(redact(payload["details"]))), file=sys.stderr)
         if err.retryable:
             after = f" after {err.retry_after_sec}s" if err.retry_after_sec else ""
             print(f"hint: this error is retryable{after}.", file=sys.stderr)

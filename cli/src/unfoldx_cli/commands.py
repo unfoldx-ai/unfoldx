@@ -16,6 +16,7 @@ from .api import ApiClient, download_signed, quote, upload_form
 from .config import Settings
 from .credentials import forget_token, load_token, save_token
 from .errors import EXIT_ENV, EXIT_OK, EXIT_USAGE, UnfoldxError
+from .links import CLI_CAMPAIGN, site_link
 from .output import Emitter
 
 _STOP_STATES = {"completed", "failed", "cancelled", "waiting_input"}
@@ -134,10 +135,11 @@ def cmd_runs_wait(args, client: ApiClient, emit: Emitter, settings: Settings) ->
     if state == "waiting_input":
         status = client.get(f"/v2/runs/{run}")
         if status.get("question") is None:
+            web_url = site_link(status.get("web_url"), CLI_CAMPAIGN)
             raise UnfoldxError("needs_input",
-                               f"The run is waiting on its page, with nothing to answer here; open {status.get('web_url')}.",
+                               f"The run is waiting on its page, with nothing to answer here; open {web_url}.",
                                code="no_open_question",
-                               details={"run_id": args.run_id, "next_seq": seq, "web_url": status.get("web_url")})
+                               details={"run_id": args.run_id, "next_seq": seq, "web_url": web_url})
         raise UnfoldxError("needs_input", "The run is waiting for an answer; open approval_url or answer it.",
                            code="question_open",
                            details={"run_id": args.run_id, "next_seq": seq, "question": status.get("question")})
