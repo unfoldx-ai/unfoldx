@@ -16,7 +16,7 @@ from .api import ApiClient, download_signed, quote, upload_form
 from .config import Settings
 from .credentials import forget_token, load_token, save_token
 from .errors import EXIT_ENV, EXIT_OK, EXIT_USAGE, UnfoldxError
-from .links import CLI_CAMPAIGN, site_link
+from .links import CLI_CAMPAIGN, MEDIUM, SOURCE, site_link, with_utm
 from .output import Emitter
 
 _STOP_STATES = {"completed", "failed", "cancelled", "waiting_input"}
@@ -46,7 +46,10 @@ def cmd_login(args, settings: Settings, emit: Emitter) -> int:
     name = _resolve_client_name(args.client_name)
     client = ApiClient(settings.api_base, None, settings.timeout_sec, client="cli")
     grant = client.post("/v2/auth/device", {"client_name": name})
-    emit.note(f"Open {grant['verification_uri_complete']} and approve code {grant['user_code']}.")
+    # The login page is where someone new to UnfoldX first lands from the CLI; it reads only `code`.
+    login_url = with_utm(grant['verification_uri_complete'], source=SOURCE, medium=MEDIUM, campaign=CLI_CAMPAIGN,
+                         content="login")
+    emit.note(f"Open {login_url} and approve code {grant['user_code']}.")
     interval = max(float(grant.get("interval", 5)), 0.0)
     deadline = time.monotonic() + float(grant.get("expires_in", 600))
     while True:

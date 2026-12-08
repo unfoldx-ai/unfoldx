@@ -30,6 +30,13 @@ def test_login_stores_the_token_privately_and_never_prints_it(cli, platform, tmp
     assert code == 0 and me["data"]["credential_id"] == "cred_0123456789abcdef"
 
 
+def test_login_page_on_the_public_site_carries_the_cli_utm_tags(cli, platform):
+    platform.site = "https://www.xiaokaiwu.com"
+    _, err = _login(cli)
+    assert ("https://www.xiaokaiwu.com/cli-authorize?code=ABCD-EFGH"
+            "&utm_source=mcp&utm_medium=app&utm_campaign=unfoldx-cli&utm_content=login") in err
+
+
 def test_login_keeps_polling_through_a_transient_server_error(cli, platform):
     platform.token_hiccups = 2
     out, _ = _login(cli)

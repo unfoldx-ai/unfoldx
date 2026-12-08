@@ -14,8 +14,8 @@ SITE_HOSTS = frozenset({
     "unfoldx.cn", "www.unfoldx.cn", "unfoldx.ai", "www.unfoldx.ai",
     "xiaokaiwu.com", "www.xiaokaiwu.com", "xiaokaiwu.cn", "www.xiaokaiwu.cn",
 })
-#: Response fields that are pages for a person to open on the site. Device-authorization links
-#: (verification_uri*), publish handoffs and download URLs are deliberately not listed.
+#: Response fields that are pages for a person to open on the site. Publish handoffs and download URLs are
+#: deliberately not listed; `unfoldx login` tags its device-login page itself (utm_content=login).
 LINK_KEYS = frozenset({"web_url", "approval_url"})
 SOURCE = "mcp"
 MEDIUM = "app"
