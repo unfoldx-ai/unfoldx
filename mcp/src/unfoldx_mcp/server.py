@@ -27,6 +27,7 @@ from unfoldx_cli.resources import invoke
 from unfoldx_cli.config import load_settings
 from unfoldx_cli.credentials import require_token
 from unfoldx_cli.errors import UnfoldxError
+from unfoldx_cli.links import MCP_CAMPAIGN, tag_site_links
 from unfoldx_cli.redact import redact
 
 from . import __version__
@@ -62,7 +63,7 @@ def _call(fetch: Callable[[ApiClient], dict]) -> CallToolResult:
     try:
         settings = load_settings()
         client = ApiClient(settings.api_base, require_token(settings.api_base), settings.timeout_sec, client="mcp")
-        envelope = redact({"schema": SCHEMA, "ok": True, "data": fetch(client)})
+        envelope = redact({"schema": SCHEMA, "ok": True, "data": tag_site_links(fetch(client), MCP_CAMPAIGN)})
         return CallToolResult(structured_content=envelope,
                               content=[TextContent(type="text", text=json.dumps(envelope, ensure_ascii=False))])
     except UnfoldxError as exc:
@@ -73,7 +74,7 @@ def _call(fetch: Callable[[ApiClient], dict]) -> CallToolResult:
 
 
 def _tool_error(exc: UnfoldxError) -> CallToolResult:
-    envelope = redact({"schema": SCHEMA, "ok": False, "error": exc.to_payload()})
+    envelope = redact({"schema": SCHEMA, "ok": False, "error": tag_site_links(exc.to_payload(), MCP_CAMPAIGN)})
     return CallToolResult(is_error=True, structured_content=envelope,
                           content=[TextContent(type="text", text=json.dumps(envelope, ensure_ascii=False))])
 

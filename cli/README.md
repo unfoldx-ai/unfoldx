@@ -1,6 +1,6 @@
 # unfoldx
 
-Thin HTTPS client for the [小开物 (UnfoldX)](https://www.xiaokaiwu.com/) public API (`unfoldx.v2`, contract shipped in the
+Thin HTTPS client for the [小开物 (UnfoldX)](https://www.xiaokaiwu.com/?utm_source=mcp&utm_medium=referral&utm_campaign=pypi-unfoldx) public API (`unfoldx.v2`, contract shipped in the
 package as `unfoldx_cli/openapi.json`). Stdlib-only; install the `keychain`
 extra to keep the token in the OS keychain instead of a 0600 file.
 

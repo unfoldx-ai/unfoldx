@@ -8,7 +8,7 @@ description: Delegate AI explainer video production to UnfoldX from a topic, PDF
 
 # UnfoldX — AI Explainer Video Agent Skill
 
-[UnfoldX](https://www.xiaokaiwu.com/) turns a topic, local file (PDF, Markdown, slides, notes), or URL into a finished explainer video through a stateful **workspace**; each message is a **run**. This skill wraps on-demand setup (`unfoldx` CLI / `unfoldx-mcp`), end-to-end video creation, asset export, and resource management. It never renders video locally.
+[UnfoldX](https://www.xiaokaiwu.com/?utm_source=mcp&utm_medium=referral&utm_campaign=agent-skill) turns a topic, local file (PDF, Markdown, slides, notes), or URL into a finished explainer video through a stateful **workspace**; each message is a **run**. This skill wraps on-demand setup (`unfoldx` CLI / `unfoldx-mcp`), end-to-end video creation, asset export, and resource management. It never renders video locally.
 
 ## 1. On-Demand Setup & Authentication
 

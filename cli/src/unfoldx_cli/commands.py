@@ -16,6 +16,7 @@ from .api import ApiClient, download_signed, quote, upload_form
 from .config import Settings
 from .credentials import forget_token, load_token, save_token
 from .errors import EXIT_ENV, EXIT_OK, EXIT_USAGE, UnfoldxError
+from .links import CLI_CAMPAIGN, MEDIUM, SOURCE, site_link, with_utm
 from .output import Emitter
 
 _STOP_STATES = {"completed", "failed", "cancelled", "waiting_input"}
@@ -45,7 +46,10 @@ def cmd_login(args, settings: Settings, emit: Emitter) -> int:
     name = _resolve_client_name(args.client_name)
     client = ApiClient(settings.api_base, None, settings.timeout_sec, client="cli")
     grant = client.post("/v2/auth/device", {"client_name": name})
-    emit.note(f"Open {grant['verification_uri_complete']} and approve code {grant['user_code']}.")
+    # The login page is where someone new to UnfoldX first lands from the CLI; it reads only `code`.
+    login_url = with_utm(grant['verification_uri_complete'], source=SOURCE, medium=MEDIUM, campaign=CLI_CAMPAIGN,
+                         content="login")
+    emit.note(f"Open {login_url} and approve code {grant['user_code']}.")
     interval = max(float(grant.get("interval", 5)), 0.0)
     deadline = time.monotonic() + float(grant.get("expires_in", 600))
     while True:
@@ -134,10 +138,11 @@ def cmd_runs_wait(args, client: ApiClient, emit: Emitter, settings: Settings) ->
     if state == "waiting_input":
         status = client.get(f"/v2/runs/{run}")
         if status.get("question") is None:
+            web_url = site_link(status.get("web_url"), CLI_CAMPAIGN)
             raise UnfoldxError("needs_input",
-                               f"The run is waiting on its page, with nothing to answer here; open {status.get('web_url')}.",
+                               f"The run is waiting on its page, with nothing to answer here; open {web_url}.",
                                code="no_open_question",
-                               details={"run_id": args.run_id, "next_seq": seq, "web_url": status.get("web_url")})
+                               details={"run_id": args.run_id, "next_seq": seq, "web_url": web_url})
         raise UnfoldxError("needs_input", "The run is waiting for an answer; open approval_url or answer it.",
                            code="question_open",
                            details={"run_id": args.run_id, "next_seq": seq, "question": status.get("question")})

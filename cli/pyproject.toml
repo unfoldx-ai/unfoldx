@@ -9,7 +9,7 @@ description = "小开物 (UnfoldX) CLI - delegate explainer videos to the 小开
 readme = "README.md"
 requires-python = ">=3.11"
 license = "Apache-2.0"
-urls = { Homepage = "https://www.xiaokaiwu.com/", Source = "https://github.com/unfoldx-ai/unfoldx", Issues = "https://github.com/unfoldx-ai/unfoldx/issues" }
+urls = { Homepage = "https://www.xiaokaiwu.com/?utm_source=mcp&utm_medium=referral&utm_campaign=pypi-unfoldx", Source = "https://github.com/unfoldx-ai/unfoldx", Issues = "https://github.com/unfoldx-ai/unfoldx/issues" }
 dependencies = []
 
 [project.optional-dependencies]

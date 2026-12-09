@@ -29,6 +29,7 @@ class FakePlatform:
         self.token_hiccups = 0  # transient 503s the token endpoint answers first
         self.stalls = 0  # requests that hang past the client's timeout before answering
         self.over_budget = False  # route answers come back approval_required
+        self.site = "https://dev.unfoldx.ai"  # host of the pages the platform links to
         self.credits = {"wallet": {"available": 1840, "held": 300},
                         "credential": {"credential_id": "cred_0123456789abcdef", "route_credit_cap": 300,
                                        "daily_credit_cap": 1000, "approved_last_24h": 600, "daily_remaining": 400,
@@ -154,8 +155,8 @@ class FakePlatform:
             threading.Event().wait(1.0)  # not time.sleep, which tests stub out for the client
         if path == "/api/v2/auth/device" and method == "POST":
             return self.envelope({"device_code": "d" * 43, "user_code": "ABCD-EFGH",
-                                  "verification_uri": "https://dev.unfoldx.ai/cli-authorize",
-                                  "verification_uri_complete": "https://dev.unfoldx.ai/cli-authorize?code=ABCD-EFGH",
+                                  "verification_uri": f"{self.site}/cli-authorize",
+                                  "verification_uri_complete": f"{self.site}/cli-authorize?code=ABCD-EFGH",
                                   "expires_in": 600, "interval": 0})
         if path == "/api/v2/auth/device/token":
             if self.token_hiccups > 0:
