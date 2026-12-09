@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "unfoldx"
-version = "0.11.3"
+version = "0.11.4"
 description = "小开物 (UnfoldX) CLI - delegate explainer videos to the 小开物 (UnfoldX) main agent and follow them to the finished film."
 readme = "README.md"
 requires-python = ">=3.11"
