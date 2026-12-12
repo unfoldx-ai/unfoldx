@@ -1048,7 +1048,7 @@
       ],
       "post": {
         "operationId": "completeMaterialUpload",
-        "summary": "Check the stored object's size and content, then mark the material ready; 409 `upload_incomplete` when the object is missing or short, 422 `empty_file` / `encrypted_file` / `corrupt_file` when it can never be read (a PDF without a header in its first KiB is opened with a PDF parser before it is refused), 503 `storage_unavailable` (retryable: call again for the same material) when storage did not answer.",
+        "summary": "Check the stored object's size and content, then mark the material ready; every failure leaves it pending. 409 `upload_incomplete` when the object is missing or short. 422 (not retryable as it stands) `empty_file` / `encrypted_file` / `corrupt_file` when it can never be read, and `unverifiable_file` when a PDF without a header in its first KiB (opened with a PDF parser before it is refused) cannot be checked within the server's limits: too large or complex, or a feature the parser lacks; re-exported with its header at the start, it passes. 503 (retryable: call again for the same material) `storage_unavailable` when storage did not answer, `content_check_unavailable` when the content check could not run now.",
         "responses": {
           "200": {
             "description": "material",
