@@ -286,6 +286,9 @@ def test_works_import_needs_a_cover(cli, platform):
     code, out, _ = cli("works", "import", "--video", "mat_film")
     assert code != 0 and "--cover" in json.dumps(out), out
     assert platform.imports == {}
+    code, out, _ = cli("works", "import", "--video", "mat_film", "--cover", "mat_story")
+    assert code != 0 and out["error"]["code"] == "publish_cover_required", out
+    assert platform.imports == {}
 
 
 def test_explicit_command_file_retry_reuses_upload(cli, platform, tmp_path):

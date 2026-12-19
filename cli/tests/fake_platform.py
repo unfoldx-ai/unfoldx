@@ -119,6 +119,8 @@ class FakePlatform:
                 return self.fail(400, "invalid_request", "command_id_required")
             if not body.get("cover_material_ids"):
                 return self.fail(422, "invalid_request", "cover_required")
+            if all("story" in cover for cover in body["cover_material_ids"]):
+                return self.fail(422, "invalid_request", "publish_cover_required")
             if key in self.imports and self.imports[key] != body:
                 return self.fail(409, "invalid_request", "idempotency_conflict")
             replay = key in self.imports

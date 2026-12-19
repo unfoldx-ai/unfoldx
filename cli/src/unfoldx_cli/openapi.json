@@ -5343,7 +5343,7 @@
       "post": {
         "operationId": "work_import",
         "summary": "Import a film made elsewhere as a finished work.",
-        "description": "Import a film made elsewhere as a finished work: upload the film, at least one cover and optional subtitles as materials first, then name them here. The work is completed at once and reads like any finished run: works show, workspaces show, exports and publish prepare take its run_id or workspace_id, and a run submitted in its workspace knows it is an uploaded film. Send an Idempotency-Key: the same key with the same body returns the same work (idempotent_replay true), with another body 409 idempotency_conflict; `GET /v2/commands/{key}` finds it. Cover aspect is the shape the viewer sees: the image size with its EXIF orientation applied (5-8 swap width and height). Width/height at least 1.55 is 16:9 (or 9:16 tall), otherwise 4:3 (or 3:4 tall); a square cover is refused with 422 square_cover and no cover with 422 cover_required. The first cover of each aspect is chosen; publishing uses 3:4, 4:3 and 16:9 covers, so a 9:16 cover is kept but is not a publish cover.",
+        "description": "Import a film made elsewhere as a finished work: upload the film, at least one cover and optional subtitles as materials first, then name them here. The work is completed at once and reads like any finished run: works show, workspaces show, exports and publish prepare take its run_id or workspace_id, and a run submitted in its workspace knows it is an uploaded film. Send an Idempotency-Key: the same key with the same body returns the same work (idempotent_replay true), with another body 409 idempotency_conflict; `GET /v2/commands/{key}` finds it. Cover aspect is the shape the viewer sees: the image size with its EXIF orientation applied (5-8 swap width and height). Width/height at least 1.55 is 16:9 (or 9:16 tall), otherwise 4:3 (or 3:4 tall); a square cover is refused with 422 square_cover and no cover with 422 cover_required. The first cover of each aspect is chosen. Publishing uses 3:4, 4:3 and 16:9 covers: at least one cover must have one of these aspects, else 422 publish_cover_required; a 9:16 cover is kept with the work but is never a publish cover. JPG, PNG and WebP covers are measured from their headers. The key is its own namespace: it never matches a `POST /v2/runs` command id. The work has no download button on the website; download its files with exports.",
         "x-scope": "works:import",
         "x-idempotent": true,
         "x-destructive": false,
@@ -5372,7 +5372,7 @@
                       "type": "string",
                       "pattern": "^mat_"
                     },
-                    "description": "Ready image materials, at least one; the first of each aspect is the chosen cover",
+                    "description": "Ready image materials, at least one, and at least one of them 3:4, 4:3 or 16:9; the first of each aspect is the chosen cover",
                     "minItems": 1
                   },
                   "subtitle_material_id": {
@@ -7672,7 +7672,7 @@
     },
     "unfoldx_work_import": {
       "toolset": "works",
-      "description": "Import a film made elsewhere as a new finished work. Upload the film, at least one cover and any subtitles with unfoldx_material_upload first, then pass their material ids and a command_id; the returned run.run_id works with unfoldx_works and unfoldx_publish like any finished run.",
+      "description": "Import a film made elsewhere as a new finished work. Upload the film, at least one 3:4, 4:3 or 16:9 cover and any subtitles with unfoldx_material_upload first, then pass their material ids and a command_id; the returned run.run_id works with unfoldx_works and unfoldx_publish like any finished run.",
       "operations": {
         "": "work_import"
       }

@@ -146,8 +146,8 @@ def build_parser() -> argparse.ArgumentParser:
                                           help='import a film made elsewhere as a finished work; prints its run id')
     imported.add_argument('--video', required=True, help='material id of the uploaded film')
     imported.add_argument('--cover', action='append', required=True,
-                          help='material id of an uploaded cover image, at least one; repeat for more '
-                               '(aspect from its size as shown)')
+                          help='material id of an uploaded cover image; repeat for more. At least one must be '
+                               '3:4, 4:3 or 16:9 to publish (aspect from its size as shown); 9:16 is kept, not published')
     imported.add_argument('--subtitle', help='material id of an uploaded .srt or .vtt')
     imported.add_argument('--title', help='work title (default: the film file name)')
     imported.add_argument('--description', help='work description')
