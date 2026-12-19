@@ -126,6 +126,10 @@ existing tokens do not silently gain new permissions.
 - `materials list --query TEXT --type document --page 1 --page-size 20`; continue through `next_page`.
 - `works list --workspace-id WORKSPACE`; `works show RUN` and `workspaces show WORKSPACE` identify each version.
   `works exports RUN` lists saved files; `works export RUN --format zip --out ./out` downloads them atomically.
+- `works import --video MAT [--cover MAT]… [--subtitle MAT] [--title TEXT] [--description TEXT]` turns a film made
+  elsewhere into a finished work (scope `works:import`): upload the film, covers and an `.srt`/`.vtt` with
+  `materials upload` first. Cover aspects come from the image size; a square cover is refused. Prints the new
+  `run_id`, which `works show`, `works export` and `publish prepare` take like any finished run. Each call makes a new work.
   Formats: video, cover, subtitles, storyboard, transcript, audio, zip. Audio extraction needs local `ffmpeg` and
   includes background music. An absent original SRT/VTT is `export_unavailable`; transcript text is separately named,
   never presented as timed subtitles. ZIP lists unavailable originals in its manifest.

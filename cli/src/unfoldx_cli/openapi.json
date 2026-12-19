@@ -5338,6 +5338,132 @@
           }
         }
       }
+    },
+    "/v2/works/imports": {
+      "post": {
+        "operationId": "work_import",
+        "summary": "Import a film made elsewhere as a finished work.",
+        "description": "Import a film made elsewhere as a finished work: upload the film (and its covers and subtitles) as materials first, then name them here. The work is completed at once and reads like any finished run: works show, exports and publish prepare take its run_id. Cover aspects come from the image size (portrait 3:4, landscape 4:3 or 16:9); a square cover is refused. Each call makes a new work.",
+        "x-scope": "works:import",
+        "x-idempotent": false,
+        "x-destructive": false,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "video_material_id"
+                ],
+                "properties": {
+                  "video_material_id": {
+                    "type": "string",
+                    "pattern": "^mat_",
+                    "description": "The film: a ready video material"
+                  },
+                  "cover_material_ids": {
+                    "type": "array",
+                    "maxItems": 8,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "string",
+                      "pattern": "^mat_"
+                    },
+                    "description": "Ready image materials; the first of each aspect is the chosen cover"
+                  },
+                  "subtitle_material_id": {
+                    "type": "string",
+                    "pattern": "^mat_",
+                    "description": "A ready .srt or .vtt material"
+                  },
+                  "title": {
+                    "type": "string",
+                    "maxLength": 120,
+                    "description": "Defaults to the film file name"
+                  },
+                  "description": {
+                    "type": "string",
+                    "maxLength": 1000
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The imported work, completed and ready to publish",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Ok"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "type": "object",
+                          "required": [
+                            "run_id",
+                            "workspace_id",
+                            "state",
+                            "ready",
+                            "artifacts",
+                            "message",
+                            "web_url"
+                          ],
+                          "properties": {
+                            "run_id": {
+                              "type": "string"
+                            },
+                            "state": {
+                              "$ref": "#/components/schemas/RunState"
+                            },
+                            "ready": {
+                              "type": "boolean",
+                              "description": "Whether this message delivered a new film; completed alone is not delivery"
+                            },
+                            "workspace_id": {
+                              "type": "string"
+                            },
+                            "message": {
+                              "type": "string",
+                              "description": "User-facing assistant reply with credential/URL-query redaction"
+                            },
+                            "title": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "artifacts": {
+                              "type": "array",
+                              "items": {
+                                "$ref": "#/components/schemas/Artifact"
+                              }
+                            },
+                            "web_url": {
+                              "type": "string",
+                              "format": "uri",
+                              "description": "The imported work on the website"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -5579,7 +5705,8 @@
               "schedules:read",
               "schedules:write",
               "publish:read",
-              "publish:write"
+              "publish:write",
+              "works:import"
             ]
           },
           {
@@ -7514,6 +7641,13 @@
         "prepare": "publish_prepare",
         "status": "publish_status",
         "cancel": "publish_cancel"
+      }
+    },
+    "unfoldx_work_import": {
+      "toolset": "works",
+      "description": "Import a film made elsewhere as a new finished work. Upload the film, covers and subtitles with unfoldx_material_upload first, then pass their material ids; the returned run_id works with unfoldx_works and unfoldx_publish like any finished run.",
+      "operations": {
+        "": "work_import"
       }
     }
   }

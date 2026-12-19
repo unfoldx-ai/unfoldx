@@ -61,7 +61,7 @@ def test_default_server_offers_only_the_core_tools(platform):
 def test_every_tool_declares_object_schemas_and_honest_hints(platform):
     from unfoldx_mcp.contracts import TOOLSETS
     tools = {tool.name: tool for tool in _session(lambda client: client.list_tools(), toolsets=set(TOOLSETS)).tools}
-    assert len(tools) == 26
+    assert len(tools) == 27
     assert "superfast" not in set(TOOLSETS)
     for tool in tools.values():
         assert tool.input_schema["type"] == "object"

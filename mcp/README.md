@@ -66,7 +66,7 @@ Add domains with `--toolsets core,works,…`, or `--toolsets all`:
 
 | Toolset | Tools |
 | --- | --- |
-| `works` | `unfoldx_works` (`method`: list, get, exports) |
+| `works` | `unfoldx_works` (`method`: list, get, exports), `unfoldx_work_import` |
 | `shares` | `unfoldx_share_get`, `unfoldx_share_write` (`method`: create, revoke) |
 | `covers` | `unfoldx_covers_get`, `unfoldx_covers_write` (`method`: generate, select) |
 | `speech` | `unfoldx_speech_get`, `unfoldx_speech_preview` |

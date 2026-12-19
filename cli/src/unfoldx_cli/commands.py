@@ -193,6 +193,13 @@ def cmd_materials_upload(args, client: ApiClient, emit: Emitter) -> int:
     return EXIT_OK
 
 
+def cmd_works_import(args, client: ApiClient, emit: Emitter) -> int:
+    body = {"video_material_id": args.video, "cover_material_ids": args.cover, "subtitle_material_id": args.subtitle,
+            "title": args.title, "description": args.description}
+    emit.result(client.post("/v2/works/imports", {k: v for k, v in body.items() if v is not None}, retries=0))
+    return EXIT_OK
+
+
 def cmd_runs_submit(args, client: ApiClient, emit: Emitter) -> int:
     request = _submit_request(args)
     files = [Path(item) for item in request.pop("files", None) or []]
