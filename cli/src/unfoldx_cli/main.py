@@ -142,6 +142,17 @@ def build_parser() -> argparse.ArgumentParser:
     export.add_argument('--format', required=True, choices=('video','cover','subtitles','storyboard','transcript','audio','zip'))
     export.add_argument('--out', default='.')
     export.add_argument('--overwrite', action='store_true')
+    imported = groups['works'].add_parser('import', parents=[common],
+                                          help='import a film made elsewhere as a finished work; prints its run id')
+    imported.add_argument('--video', required=True, help='material id of the uploaded film')
+    imported.add_argument('--cover', action='append', required=True,
+                          help='material id of an uploaded cover image; repeat for more. At least one must be '
+                               '3:4, 4:3 or 16:9 to publish (aspect from its size as shown); 9:16 is kept, not published')
+    imported.add_argument('--subtitle', help='material id of an uploaded .srt or .vtt')
+    imported.add_argument('--title', help='work title (default: the film file name)')
+    imported.add_argument('--description', help='work description')
+    imported.add_argument('--command-id', help='idempotency key to use (default: remembered per request)')
+    imported.add_argument('--new', action='store_true', help='import again even if this request ran before')
     return parser
 
 
@@ -164,6 +175,7 @@ _WRITES = {
     ("runs", "answer"): commands.cmd_runs_answer,
     ("runs", "cancel"): commands.cmd_runs_cancel,
     ("materials", "upload"): commands.cmd_materials_upload,
+    ("works", "import"): commands.cmd_works_import,
 }
 
 

@@ -61,7 +61,7 @@ def test_default_server_offers_only_the_core_tools(platform):
 def test_every_tool_declares_object_schemas_and_honest_hints(platform):
     from unfoldx_mcp.contracts import TOOLSETS
     tools = {tool.name: tool for tool in _session(lambda client: client.list_tools(), toolsets=set(TOOLSETS)).tools}
-    assert len(tools) == 26
+    assert len(tools) == 27
     assert "superfast" not in set(TOOLSETS)
     for tool in tools.values():
         assert tool.input_schema["type"] == "object"
@@ -498,3 +498,17 @@ def test_catalog_styles_accepts_clean_payload_and_instructions_hide_engine_names
     lowered = INSTRUCTIONS.lower()
     for forbidden in ("json_kit", "json-video-kit", "non-pro json"):
         assert forbidden not in lowered
+
+
+def test_work_import_needs_a_command_id_and_repeats_as_the_same_work(platform):
+    _logged_in(platform)
+    body = {"video_material_id": "mat_film", "cover_material_ids": ["mat_tall"]}
+    unkeyed = _call("unfoldx_work_import", body, toolsets={"works"})
+    assert unkeyed.is_error and unkeyed.structured_content["error"]["code"] == "invalid_arguments"
+    assert not platform.imports
+    first = _call("unfoldx_work_import", {**body, "command_id": "mcp-import-0001"}, toolsets={"works"})
+    assert first.is_error is False, first.content
+    again = _call("unfoldx_work_import", {**body, "command_id": "mcp-import-0001"}, toolsets={"works"})
+    assert again.structured_content["data"]["idempotent_replay"] is True
+    assert again.structured_content["data"]["run"]["run_id"] == first.structured_content["data"]["run"]["run_id"]
+    assert len(platform.imports) == 1
