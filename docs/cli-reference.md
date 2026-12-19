@@ -126,6 +126,15 @@ existing tokens do not silently gain new permissions.
 - `materials list --query TEXT --type document --page 1 --page-size 20`; continue through `next_page`.
 - `works list --workspace-id WORKSPACE`; `works show RUN` and `workspaces show WORKSPACE` identify each version.
   `works exports RUN` lists saved files; `works export RUN --format zip --out ./out` downloads them atomically.
+- `works import --video MAT --cover MAT [--cover MAT]… [--subtitle MAT] [--title TEXT] [--description TEXT]` turns a
+  film made elsewhere into a finished work (scope `works:import`): upload the film, at least one cover and an
+  `.srt`/`.vtt` with `materials upload` first. A cover's aspect is its size as shown (EXIF rotation applied): 16:9 or
+  9:16 from 1.55:1, otherwise 4:3 or 3:4; a square cover is refused (`square_cover`). At least one cover must be 3:4,
+  4:3 or 16:9 (`publish_cover_required`); a 9:16 cover is kept but not used for publishing. The work has no download
+  button on the website: download its files with `works export`. Prints `run.run_id`, which `works show`, `works export` and `publish prepare` take like any finished run,
+  and `run.workspace_id` for `workspaces show` or a follow-up `runs submit`. Like `runs submit`, it carries a remembered
+  Idempotency-Key: repeating the same import shows the same work (`idempotent_replay`); `--new` imports again and
+  `--command-id` sets the key.
   Formats: video, cover, subtitles, storyboard, transcript, audio, zip. Audio extraction needs local `ffmpeg` and
   includes background music. An absent original SRT/VTT is `export_unavailable`; transcript text is separately named,
   never presented as timed subtitles. ZIP lists unavailable originals in its manifest.

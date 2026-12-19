@@ -254,7 +254,7 @@ def upload_form(client: ApiClient, upload: dict, path: Path, timeout_sec: float)
         f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{value}\r\n'.encode()
         for name, value in upload["fields"].items())
     head += (f'--{boundary}\r\nContent-Disposition: form-data; name="{upload.get("file_field", "file")}"; '
-             f'filename="{path.name}"\r\nContent-Type: application/octet-stream\r\n\r\n').encode()
+             f'filename="{path.name}"\r\nContent-Type: {upload["fields"]["Content-Type"]}\r\n\r\n').encode()
     tail = f"\r\n--{boundary}--\r\n".encode()
     size = path.stat().st_size
     with open(path, "rb") as fh:
