@@ -265,12 +265,27 @@ def test_upload_sends_the_file_as_the_type_its_grant_was_signed_for(cli, platfor
 
 def test_works_import_names_the_uploaded_film_covers_and_subtitles(cli, platform):
     _login(cli)
-    code, out, _ = cli("works", "import", "--video", "mat_film", "--cover", "mat_tall", "--cover", "mat_wide",
-                       "--subtitle", "mat_srt", "--title", "外部成片")
+    args = ("works", "import", "--video", "mat_film", "--cover", "mat_tall", "--cover", "mat_wide",
+            "--subtitle", "mat_srt", "--title", "外部成片")
+    code, out, _ = cli(*args)
     assert code == 0, out
-    assert out["data"]["run_id"] == "run_imported"
-    assert platform.imports == [{"video_material_id": "mat_film", "cover_material_ids": ["mat_tall", "mat_wide"],
-                                 "subtitle_material_id": "mat_srt", "title": "外部成片"}]
+    assert out["data"]["run"]["run_id"] == "run_imported0" and out["data"]["idempotent_replay"] is False
+    assert list(platform.imports.values()) == [{"video_material_id": "mat_film",
+                                                "cover_material_ids": ["mat_tall", "mat_wide"],
+                                                "subtitle_material_id": "mat_srt", "title": "外部成片"}]
+
+    code, again, _ = cli(*args)
+    assert code == 0 and again["data"]["idempotent_replay"] is True
+    assert again["data"]["run"]["run_id"] == "run_imported0" and len(platform.imports) == 1
+    code, fresh, _ = cli(*args, "--new")
+    assert code == 0 and fresh["data"]["run"]["run_id"] == "run_imported1"
+
+
+def test_works_import_needs_a_cover(cli, platform):
+    _login(cli)
+    code, out, _ = cli("works", "import", "--video", "mat_film")
+    assert code != 0 and "--cover" in json.dumps(out), out
+    assert platform.imports == {}
 
 
 def test_explicit_command_file_retry_reuses_upload(cli, platform, tmp_path):

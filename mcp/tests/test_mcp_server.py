@@ -498,3 +498,17 @@ def test_catalog_styles_accepts_clean_payload_and_instructions_hide_engine_names
     lowered = INSTRUCTIONS.lower()
     for forbidden in ("json_kit", "json-video-kit", "non-pro json"):
         assert forbidden not in lowered
+
+
+def test_work_import_needs_a_command_id_and_repeats_as_the_same_work(platform):
+    _logged_in(platform)
+    body = {"video_material_id": "mat_film", "cover_material_ids": ["mat_tall"]}
+    unkeyed = _call("unfoldx_work_import", body, toolsets={"works"})
+    assert unkeyed.is_error and unkeyed.structured_content["error"]["code"] == "invalid_arguments"
+    assert not platform.imports
+    first = _call("unfoldx_work_import", {**body, "command_id": "mcp-import-0001"}, toolsets={"works"})
+    assert first.is_error is False, first.content
+    again = _call("unfoldx_work_import", {**body, "command_id": "mcp-import-0001"}, toolsets={"works"})
+    assert again.structured_content["data"]["idempotent_replay"] is True
+    assert again.structured_content["data"]["run"]["run_id"] == first.structured_content["data"]["run"]["run_id"]
+    assert len(platform.imports) == 1

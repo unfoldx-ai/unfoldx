@@ -196,7 +196,17 @@ def cmd_materials_upload(args, client: ApiClient, emit: Emitter) -> int:
 def cmd_works_import(args, client: ApiClient, emit: Emitter) -> int:
     body = {"video_material_id": args.video, "cover_material_ids": args.cover, "subtitle_material_id": args.subtitle,
             "title": args.title, "description": args.description}
-    emit.result(client.post("/v2/works/imports", {k: v for k, v in body.items() if v is not None}, retries=0))
+    body = {k: v for k, v in body.items() if v is not None}
+    identity = {"import": body, "api_base": client.api_base, "command_id": args.command_id}
+    entry = None if args.new else command_ids.recall(identity)
+    if entry is None:
+        entry = {"command_id": args.command_id or command_ids.new_command_id()}
+        command_ids.record(identity, entry)
+    imported = client.post("/v2/works/imports", body, headers={"Idempotency-Key": entry["command_id"]})
+    if imported.get("idempotent_replay"):
+        emit.note(f"This request already imported {imported['run']['run_id']}; showing that work. "
+                  "Add --new to import it again.")
+    emit.result({"command_id": entry["command_id"], **imported})
     return EXIT_OK
 
 

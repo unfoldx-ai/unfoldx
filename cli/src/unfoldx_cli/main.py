@@ -145,11 +145,14 @@ def build_parser() -> argparse.ArgumentParser:
     imported = groups['works'].add_parser('import', parents=[common],
                                           help='import a film made elsewhere as a finished work; prints its run id')
     imported.add_argument('--video', required=True, help='material id of the uploaded film')
-    imported.add_argument('--cover', action='append', default=[],
-                          help='material id of an uploaded cover image; repeat for more (aspect from its size)')
+    imported.add_argument('--cover', action='append', required=True,
+                          help='material id of an uploaded cover image, at least one; repeat for more '
+                               '(aspect from its size as shown)')
     imported.add_argument('--subtitle', help='material id of an uploaded .srt or .vtt')
     imported.add_argument('--title', help='work title (default: the film file name)')
     imported.add_argument('--description', help='work description')
+    imported.add_argument('--command-id', help='idempotency key to use (default: remembered per request)')
+    imported.add_argument('--new', action='store_true', help='import again even if this request ran before')
     return parser
 
 

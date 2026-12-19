@@ -43,7 +43,7 @@ class FakePlatform:
         self.next_schedule_id = 1
         self.materials: dict[str, dict] = {}
         self.objects: dict[str, bytes] = {}  # what was posted to the fake OSS endpoint
-        self.imports: list[dict] = []
+        self.imports: dict[str, dict] = {}  # Idempotency-Key -> import body
         self.commands: dict[str, dict] = {}  # Idempotency-Key -> submitted body
         self.answers: list[dict] = []
         self.revoked = False
@@ -114,12 +114,23 @@ class FakePlatform:
             self.next_schedule_id += 1
             return self.envelope(row, status=201)
         if path == "/api/v2/works/imports":
-            self.imports.append(body)
-            return self.envelope({"run_id": "run_imported", "workspace_id": "ws_imported", "state": "completed",
-                                  "ready": True, "message": body.get("description", ""), "title": body.get("title"),
-                                  "artifacts": [{"artifact_id": "run_imported.video", "role": "video",
-                                                 "filename": "ws_imported.mp4"}],
-                                  "web_url": self.base + "/chat/ws_imported"}, status=201)
+            key = headers.get("Idempotency-Key")
+            if not key:
+                return self.fail(400, "invalid_request", "command_id_required")
+            if not body.get("cover_material_ids"):
+                return self.fail(422, "invalid_request", "cover_required")
+            if key in self.imports and self.imports[key] != body:
+                return self.fail(409, "invalid_request", "idempotency_conflict")
+            replay = key in self.imports
+            self.imports[key] = body
+            run_id = f"run_imported{list(self.imports).index(key)}"
+            return self.envelope({"run": {"run_id": run_id, "workspace_id": "ws_imported", "state": "completed",
+                                          "ready": True, "message": body.get("description", ""),
+                                          "title": body.get("title"),
+                                          "artifacts": [{"artifact_id": f"{run_id}.video", "role": "video",
+                                                         "filename": "ws_imported.mp4"}],
+                                          "web_url": self.base + "/chat/ws_imported"},
+                                  "idempotent_replay": replay}, status=201)
         if path == "/api/v2/materials/uploads":
             material_id = f"mat_{len(self.materials):022d}"
             key = f"files/1/{len(self.materials)}_{body['filename']}"

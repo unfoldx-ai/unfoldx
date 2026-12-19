@@ -5343,9 +5343,9 @@
       "post": {
         "operationId": "work_import",
         "summary": "Import a film made elsewhere as a finished work.",
-        "description": "Import a film made elsewhere as a finished work: upload the film (and its covers and subtitles) as materials first, then name them here. The work is completed at once and reads like any finished run: works show, exports and publish prepare take its run_id. Cover aspects come from the image size (portrait 3:4, landscape 4:3 or 16:9); a square cover is refused. Each call makes a new work.",
+        "description": "Import a film made elsewhere as a finished work: upload the film, at least one cover and optional subtitles as materials first, then name them here. The work is completed at once and reads like any finished run: works show, workspaces show, exports and publish prepare take its run_id or workspace_id, and a run submitted in its workspace knows it is an uploaded film. Send an Idempotency-Key: the same key with the same body returns the same work (idempotent_replay true), with another body 409 idempotency_conflict; `GET /v2/commands/{key}` finds it. Cover aspect is the shape the viewer sees: the image size with its EXIF orientation applied (5-8 swap width and height). Width/height at least 1.55 is 16:9 (or 9:16 tall), otherwise 4:3 (or 3:4 tall); a square cover is refused with 422 square_cover and no cover with 422 cover_required. The first cover of each aspect is chosen; publishing uses 3:4, 4:3 and 16:9 covers, so a 9:16 cover is kept but is not a publish cover.",
         "x-scope": "works:import",
-        "x-idempotent": false,
+        "x-idempotent": true,
         "x-destructive": false,
         "requestBody": {
           "required": true,
@@ -5355,7 +5355,8 @@
                 "type": "object",
                 "additionalProperties": false,
                 "required": [
-                  "video_material_id"
+                  "video_material_id",
+                  "cover_material_ids"
                 ],
                 "properties": {
                   "video_material_id": {
@@ -5371,7 +5372,8 @@
                       "type": "string",
                       "pattern": "^mat_"
                     },
-                    "description": "Ready image materials; the first of each aspect is the chosen cover"
+                    "description": "Ready image materials, at least one; the first of each aspect is the chosen cover",
+                    "minItems": 1
                   },
                   "subtitle_material_id": {
                     "type": "string",
@@ -5407,48 +5409,61 @@
                         "data": {
                           "type": "object",
                           "required": [
-                            "run_id",
-                            "workspace_id",
-                            "state",
-                            "ready",
-                            "artifacts",
-                            "message",
-                            "web_url"
+                            "run",
+                            "idempotent_replay"
                           ],
                           "properties": {
-                            "run_id": {
-                              "type": "string"
-                            },
-                            "state": {
-                              "$ref": "#/components/schemas/RunState"
-                            },
-                            "ready": {
-                              "type": "boolean",
-                              "description": "Whether this message delivered a new film; completed alone is not delivery"
-                            },
-                            "workspace_id": {
-                              "type": "string"
-                            },
-                            "message": {
-                              "type": "string",
-                              "description": "User-facing assistant reply with credential/URL-query redaction"
-                            },
-                            "title": {
-                              "type": [
-                                "string",
-                                "null"
-                              ]
-                            },
-                            "artifacts": {
-                              "type": "array",
-                              "items": {
-                                "$ref": "#/components/schemas/Artifact"
+                            "run": {
+                              "type": "object",
+                              "required": [
+                                "run_id",
+                                "workspace_id",
+                                "state",
+                                "ready",
+                                "artifacts",
+                                "message",
+                                "web_url"
+                              ],
+                              "properties": {
+                                "run_id": {
+                                  "type": "string"
+                                },
+                                "state": {
+                                  "$ref": "#/components/schemas/RunState"
+                                },
+                                "ready": {
+                                  "type": "boolean",
+                                  "description": "Whether this message delivered a new film; completed alone is not delivery"
+                                },
+                                "workspace_id": {
+                                  "type": "string"
+                                },
+                                "message": {
+                                  "type": "string",
+                                  "description": "User-facing assistant reply with credential/URL-query redaction"
+                                },
+                                "title": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "artifacts": {
+                                  "type": "array",
+                                  "items": {
+                                    "$ref": "#/components/schemas/Artifact"
+                                  }
+                                },
+                                "web_url": {
+                                  "type": "string",
+                                  "format": "uri",
+                                  "description": "The imported work on the website"
+                                }
                               }
                             },
-                            "web_url": {
-                              "type": "string",
-                              "format": "uri",
-                              "description": "The imported work on the website"
+                            "idempotent_replay": {
+                              "type": "boolean",
+                              "description": "True when this key already imported the work"
                             }
                           }
                         }
@@ -5462,7 +5477,19 @@
           "default": {
             "$ref": "#/components/responses/Error"
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9._:-]{8,128}$"
+            },
+            "description": "the client's command id; `GET /v2/commands/{key}` finds the work it imported"
+          }
+        ]
       }
     }
   },
@@ -7645,7 +7672,7 @@
     },
     "unfoldx_work_import": {
       "toolset": "works",
-      "description": "Import a film made elsewhere as a new finished work. Upload the film, covers and subtitles with unfoldx_material_upload first, then pass their material ids; the returned run_id works with unfoldx_works and unfoldx_publish like any finished run.",
+      "description": "Import a film made elsewhere as a new finished work. Upload the film, at least one cover and any subtitles with unfoldx_material_upload first, then pass their material ids and a command_id; the returned run.run_id works with unfoldx_works and unfoldx_publish like any finished run.",
       "operations": {
         "": "work_import"
       }
