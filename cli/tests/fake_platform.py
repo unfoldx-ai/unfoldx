@@ -10,11 +10,13 @@ import socket
 import threading
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 TOKEN = "ufx_" + "Ab-_" * 10 + "xyz"  # token_urlsafe alphabet, 43 characters
 FILM = b"\x00\x00\x00 ftypisom fake film bytes"
 RUN = "run_AAAAAAAAAAAAAAAAAAAAAA"
+SERVER_CONTENT_TYPES = {".md": "text/markdown;charset=utf-8"}  # the platform names the type from the file name
 
 
 class FakePlatform:
@@ -41,6 +43,7 @@ class FakePlatform:
         self.next_schedule_id = 1
         self.materials: dict[str, dict] = {}
         self.objects: dict[str, bytes] = {}  # what was posted to the fake OSS endpoint
+        self.imports: list[dict] = []
         self.commands: dict[str, dict] = {}  # Idempotency-Key -> submitted body
         self.answers: list[dict] = []
         self.revoked = False
@@ -110,16 +113,24 @@ class FakePlatform:
             self.schedules[row["schedule_id"]] = row
             self.next_schedule_id += 1
             return self.envelope(row, status=201)
+        if path == "/api/v2/works/imports":
+            self.imports.append(body)
+            return self.envelope({"run_id": "run_imported", "workspace_id": "ws_imported", "state": "completed",
+                                  "ready": True, "message": body.get("description", ""), "title": body.get("title"),
+                                  "artifacts": [{"artifact_id": "run_imported.video", "role": "video",
+                                                 "filename": "ws_imported.mp4"}],
+                                  "web_url": self.base + "/chat/ws_imported"}, status=201)
         if path == "/api/v2/materials/uploads":
             material_id = f"mat_{len(self.materials):022d}"
             key = f"files/1/{len(self.materials)}_{body['filename']}"
+            content_type = SERVER_CONTENT_TYPES.get(Path(body["filename"]).suffix, body["content_type"])
             self.materials[material_id] = {"material_id": material_id, "filename": body["filename"],
-                                           "size_bytes": body["size_bytes"], "content_type": body["content_type"], "state": "pending", "key": key}
+                                           "size_bytes": body["size_bytes"], "content_type": content_type, "state": "pending", "key": key}
             view = {k: v for k, v in self.materials[material_id].items() if k != "key"}
             return self.envelope({**view, "upload": {
                 "method": "POST", "url": self.base + "/oss", "file_field": "file",
                 "fields": {"key": key, "policy": "cG9saWN5", "OSSAccessKeyId": "test-id", "signature": "sig",
-                           "Content-Type": body["content_type"]}}}, status=201)
+                           "Content-Type": content_type}}}, status=201)
         if path.startswith("/api/v2/materials/") and path.endswith("/complete"):
             material = self.materials.get(path.split("/")[4])
             if material is None:
@@ -174,7 +185,10 @@ class FakePlatform:
             self.file_requests += 1
             return (403, b"expired") if self.signed_url_expired else (200, FILM)
         if path == "/oss" and method == "POST":
-            fields = _multipart(headers, body)
+            parts = _multipart(headers, body)
+            fields = {name: payload for name, (payload, _) in parts.items()}
+            if parts["file"][1] != fields["Content-Type"].decode():
+                return 403, b"<Error><Code>AccessDenied</Code><Message>Invalid according to Policy</Message></Error>"
             self.objects[fields["key"].decode()] = fields["file"]
             return 204, b""
         if headers.get("Authorization") != f"Bearer {TOKEN}":
@@ -282,11 +296,11 @@ class FakePlatform:
 
 def _multipart(headers, raw):
     from email.parser import BytesParser
-    from email.policy import HTTP
-    message = BytesParser(policy=HTTP).parsebytes(
+    message = BytesParser().parsebytes(
         b"Content-Type: " + headers["Content-Type"].encode() + b"\r\n\r\n" + raw)
-    return {part.get_param("name", header="content-disposition"): part.get_payload(decode=True)
-            for part in message.iter_parts()}
+    return {part.get_param("name", header="content-disposition"): (part.get_payload(decode=True),
+                                                                   part.get("Content-Type"))
+            for part in message.get_payload()}
 
 
 @contextmanager
