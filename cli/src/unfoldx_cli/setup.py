@@ -182,6 +182,22 @@ def _installed_logged_in(executable: str, settings: Settings) -> bool:
         return False
 
 
+def _relayed(response) -> UnfoldxError | None:
+    """Rebuild the installed CLI's error envelope, keeping only well-formed fields."""
+    error = response.get("error") if isinstance(response, dict) else None
+    if not (isinstance(error, dict) and error.get("type") in ERROR_TYPE_EXIT_CODES
+            and isinstance(error.get("message"), str) and error["message"]):
+        return None
+    code, retry_after = error.get("code"), error.get("retry_after_sec")
+    outcome, details = error.get("outcome"), error.get("details")
+    valid_retry = isinstance(retry_after, (int, float)) and not isinstance(retry_after, bool) and retry_after >= 0
+    return UnfoldxError(error["type"], error["message"], code=code if isinstance(code, str) and code else None,
+                        retryable=error.get("retryable") is True,
+                        retry_after_sec=retry_after if valid_retry else None,
+                        outcome=outcome if isinstance(outcome, str) else None,
+                        details=details if isinstance(details, dict) else None)
+
+
 def _installed_login(executable: str, settings: Settings, emit: Emitter, open_browser: bool) -> dict:
     # Older CLI versions print the approval prompt on stderr but do not open
     # the browser. Relay it live, keeping stdout reserved for setup's JSON.
@@ -202,13 +218,9 @@ def _installed_login(executable: str, settings: Settings, emit: Emitter, open_br
         raise UnfoldxError("environment", f"Cannot complete login with {executable}. Retry unfoldx login.",
                            code="installed_login_failed") from exc
     if proc.returncode or not isinstance(response, dict) or response.get("ok") is not True:
-        error = response.get("error") if isinstance(response, dict) else None
         # Relay the installed CLI's own error so agents can branch on it.
-        if isinstance(error, dict) and error.get("type") in ERROR_TYPE_EXIT_CODES and error.get("message"):
-            raise UnfoldxError(error["type"], str(error["message"]), code=error.get("code"),
-                               retryable=bool(error.get("retryable")))
-        raise UnfoldxError("auth_failed", "Installed CLI login failed. Retry unfoldx login.",
-                           code="installed_login_failed")
+        raise _relayed(response) or UnfoldxError("auth_failed", "Installed CLI login failed. Retry unfoldx login.",
+                                                 code="installed_login_failed")
     return {"logged_in": True, "reused": False}
 
 

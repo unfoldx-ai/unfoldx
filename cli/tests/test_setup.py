@@ -1,6 +1,7 @@
 """Exercise setup in an isolated home with the real CLI and HTTP device flow."""
 
 import hashlib
+import json
 import os
 import shlex
 import shutil
@@ -366,24 +367,51 @@ def test_tool_list_stderr_is_quiet(sandbox, capfd):
     assert capfd.readouterr().err == ""
 
 
+NOT_LOGGED_IN = ('{"ok":false,"error":{"type":"auth_failed","code":"not_logged_in",'
+                 '"message":"Not logged in","retryable":false}}')
+
+
+def _installed_shim(tmp_path, replies):
+    """A current CLI on PATH that answers each subcommand with a canned envelope and logs the call."""
+    tool = tmp_path / "bin/unfoldx"
+    branches = "".join(f'if [ "$1" = {shlex.quote(cmd)} ]; then echo {shlex.quote(reply)}; exit 3; fi\n'
+                       for cmd, reply in replies.items())
+    tool.write_text(f"""#!/bin/sh
+if [ "$1" = "--version" ]; then echo unfoldx {__version__}; exit 0; fi
+echo "$1" >> "$HOME/calls"
+{branches}exit 3
+""")
+    tool.chmod(0o755)
+    return tmp_path / "calls"
+
+
 @pytest.mark.parametrize("reply, exit_code, error_code", [
     ('{"ok":false}', 3, "installed_login_failed"),
     ('{"ok":false,"error":{"type":"timeout","code":"login_expired","message":"expired"}}', 8, "login_expired"),
 ])
 def test_installed_login_failure_never_falls_back(cli, sandbox, tmp_path, platform, reply, exit_code, error_code):
-    tool = tmp_path / "bin/unfoldx"
-    tool.write_text(f"""#!/bin/sh
-if [ "$1" = "--version" ]; then echo unfoldx {__version__}; exit 0; fi
-echo "$1" >> "$HOME/calls"
-echo {shlex.quote(reply)}
-exit 3
-""")
-    tool.chmod(0o755)
+    calls = _installed_shim(tmp_path, {"whoami": NOT_LOGGED_IN, "login": reply})
     code, out, _ = cli("setup")
     assert code == exit_code and out["error"]["code"] == error_code
-    assert (tmp_path / "calls").read_text().splitlines() == ["whoami", "login"]
+    assert calls.read_text().splitlines() == ["whoami", "login"]
     assert not platform.requests
     sandbox.assert_not_called()
+
+
+@pytest.mark.parametrize("error, relayed", [
+    ({"type": "rate_limited", "code": "device_rate_limited", "message": "slow down", "retryable": True,
+      "retry_after_sec": 42, "outcome": "not_started", "details": {"limit": 1}}, None),
+    ({"type": "rate_limited", "code": "device_rate_limited", "message": "slow down", "retryable": "yes",
+      "retry_after_sec": "42", "outcome": 5, "details": [1]},
+     {"retryable": False, "retry_after_sec": None, "outcome": None, "details": None}),
+])
+def test_installed_login_error_fields_relayed(cli, sandbox, tmp_path, platform, error, relayed):
+    reply = json.dumps({"schema": "unfoldx.v2", "ok": False, "error": error})
+    _installed_shim(tmp_path, {"whoami": NOT_LOGGED_IN, "login": reply})
+    code, out, _ = cli("setup")
+    assert code == 4
+    assert out["error"] == {**error, **(relayed or {})}
+    assert not platform.requests
 
 
 @pytest.mark.parametrize("version, mismatch", [("0.11.4", True), (__version__, False)])
