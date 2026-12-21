@@ -8,6 +8,7 @@ followed to its film.
 
 | Command | Does |
 | --- | --- |
+| `setup [--dry-run]` | Install the matching CLI via uv and the bundled Skill for detected hosts, then verify credentials or open browser login. Dry-run only lists the plan. |
 | `login [--name NAME]` | Device login: prints a link and code, waits for approval in the browser, stores the token for this API base (`--client-name` is accepted as an alias; defaults to `unfoldx-cli <version> @ <hostname>`) |
 | `logout` | Revokes this machine's credential on the server and forgets it |
 | `whoami` | The credential in use: scopes, credit budget, expiry |

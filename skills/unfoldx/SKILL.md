@@ -2,7 +2,7 @@
 slug: unfoldx
 name: unfoldx
 displayName: UnfoldX — AI Explainer Video Generator (PDF, Docs & URLs to Video)
-version: 0.11.4
+version: 0.11.5
 description: Delegate AI explainer video production to UnfoldX from a topic, PDF, Markdown/doc file, or web URL. Tracks runs with resumable cursors, handles interactive route/storyboard/budget cards, downloads finished MP4 videos, covers, and ZIP exports, manages materials/voices/covers/credits/brand preferences, and supports on-demand installation of the `unfoldx` CLI and `unfoldx-mcp` server. Use when the user asks to turn a document, paper, article, or idea into an explainer video, check UnfoldX run progress or remaining credits, revise an existing video, or export finished assets.
 ---
 
@@ -13,6 +13,7 @@ description: Delegate AI explainer video production to UnfoldX from a topic, PDF
 ## 1. On-Demand Setup & Authentication
 
 Check the environment first (`unfoldx doctor --json`). Skip any step already installed.
+If the tool bin directory is missing from PATH but uvx is available, use `uvx unfoldx` in place of `unfoldx` throughout.
 
 ### A. Install `unfoldx` CLI (Required)
 ```bash
@@ -29,7 +30,7 @@ pip install -U unfoldx
 
 ### B. Install `unfoldx-mcp` MCP Server (Optional — when user wants native MCP tools)
 ```bash
-uv tool install unfoldx-mcp --with-executables-from unfoldx --with keyring
+uv tool install unfoldx-mcp  # reuse the CLI installed above
 # Or: pip install unfoldx-mcp 'unfoldx[keychain]'
 
 # Register as a stdio MCP server (no secrets in config)

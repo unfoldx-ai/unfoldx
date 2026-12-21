@@ -8,6 +8,7 @@ import re
 import socket
 import sys
 import time
+import webbrowser
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -16,7 +17,7 @@ from .api import ApiClient, download_signed, quote, upload_form
 from .config import Settings
 from .credentials import forget_token, load_token, save_token
 from .errors import EXIT_ENV, EXIT_OK, EXIT_USAGE, UnfoldxError
-from .links import CLI_CAMPAIGN, MEDIUM, SOURCE, site_link, with_utm
+from .links import SITE_HOSTS, CLI_CAMPAIGN, MEDIUM, SOURCE, site_link, with_utm
 from .output import Emitter
 
 _STOP_STATES = {"completed", "failed", "cancelled", "waiting_input"}
@@ -43,13 +44,28 @@ def _resolve_client_name(raw: str | None) -> str:
 
 
 def cmd_login(args, settings: Settings, emit: Emitter) -> int:
-    name = _resolve_client_name(args.client_name)
+    emit.result(device_login(args.client_name, settings, emit))
+    return EXIT_OK
+
+
+def device_login(client_name: str | None, settings: Settings, emit: Emitter, *, open_browser=False) -> dict:
+    name = _resolve_client_name(client_name)
     client = ApiClient(settings.api_base, None, settings.timeout_sec, client="cli")
     grant = client.post("/v2/auth/device", {"client_name": name})
     # The login page is where someone new to UnfoldX first lands from the CLI; it reads only `code`.
     login_url = with_utm(grant['verification_uri_complete'], source=SOURCE, medium=MEDIUM, campaign=CLI_CAMPAIGN,
                          content="login")
     emit.note(f"Open {login_url} and approve code {grant['user_code']}.")
+    if open_browser:
+        from urllib.parse import urlsplit
+
+        # Keep the printed URL as a fallback for SSH and custom deployments.
+        try:
+            url = urlsplit(login_url)
+            if url.scheme == "https" and url.netloc in SITE_HOSTS | {"dev.unfoldx.ai", "stage.unfoldx.ai"}:
+                webbrowser.open(login_url)
+        except (ValueError, OSError, webbrowser.Error):
+            pass
     interval = max(float(grant.get("interval", 5)), 0.0)
     deadline = time.monotonic() + float(grant.get("expires_in", 600))
     while True:
@@ -72,9 +88,8 @@ def cmd_login(args, settings: Settings, emit: Emitter) -> int:
     token = issued.pop("access_token")
     issued.pop("token_type", None)
     issued.pop("status", None)
-    emit.result({"logged_in": True, "api_base": settings.api_base,
-                 "credential_store": save_token(settings.api_base, token), **issued})
-    return EXIT_OK
+    return {"logged_in": True, "api_base": settings.api_base,
+            "credential_store": save_token(settings.api_base, token), **issued}
 
 
 def cmd_logout(args, settings: Settings, emit: Emitter) -> int:

@@ -15,8 +15,8 @@ they print, and waits. Skip it when `unfoldx whoami` already succeeds. A host lo
 session after adding the server.
 
 ```bash
-uv tool install unfoldx-mcp --with-executables-from unfoldx --with keyring   # or: pip install unfoldx-mcp 'unfoldx[keychain]'
-unfoldx login                          # approve in the browser
+uvx unfoldx@latest setup              # skip if the CLI is installed and logged in
+uv tool install unfoldx-mcp            # reuse the CLI login
 claude mcp add unfoldx -- unfoldx-mcp  # any MCP host that launches stdio servers
 codex mcp add unfoldx -- unfoldx-mcp   # Codex
 qwen mcp add -s user unfoldx unfoldx-mcp

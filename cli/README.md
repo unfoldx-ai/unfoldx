@@ -4,6 +4,12 @@ Thin HTTPS client for the [小开物 (UnfoldX)](https://www.xiaokaiwu.com/?utm_s
 package as `unfoldx_cli/openapi.json`). Stdlib-only; install the `keychain`
 extra to keep the token in the OS keychain instead of a 0600 file.
 
+With uv, run `uvx unfoldx@latest setup` to install the CLI and bundled Skill for
+detected AI hosts and open the device approval page. Append `--dry-run` for a preview.
+Repeat to refresh the Skill (changed copies are backed up) and reuse a valid login.
+
+Alternatively, install only the CLI:
+
 ```bash
 pip install unfoldx
 unfoldx login                      # approve the code in the browser

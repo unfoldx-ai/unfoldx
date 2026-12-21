@@ -57,6 +57,8 @@ def build_parser() -> argparse.ArgumentParser:
         return sub.add_parser(name, help=help_text, parents=[common]).add_subparsers(
             dest=f"{name}_command", required=True)
 
+    setup = sub.add_parser("setup", help="install CLI and agent skill, then authorize in the browser", parents=[common])
+    setup.add_argument("--dry-run", action="store_true", help="preview targets without installing or logging in")
     login = sub.add_parser("login", help="authorize this machine in the browser (device code)", parents=[common])
     login.add_argument("--name", "--client-name", dest="client_name",
                        help="key name shown on the approval page (default: unfoldx-cli <version> @ <hostname>)")
@@ -181,6 +183,9 @@ _WRITES = {
 
 def _dispatch(args, emit: Emitter) -> int:
     settings = load_settings(args.api_base, args.timeout)
+    if args.command == "setup":
+        from .setup import cmd_setup
+        return cmd_setup(args, settings, emit)
     if args.command == "login":
         return commands.cmd_login(args, settings, emit)
     if args.command == "logout":
