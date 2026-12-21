@@ -41,16 +41,29 @@ def _persistent_cli() -> str | None:
     return shutil.which("unfoldx", path=os.pathsep.join(search)) if search else None
 
 
-def _current(executable: str) -> bool:
+def _version(executable: str) -> tuple[int, ...] | None:
     try:
         # Avoid creating stale bytecode just before an in-place upgrade.
         result = subprocess.run([executable, "--version"], capture_output=True, text=True, timeout=5,
                                 env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"})
-        version = re.fullmatch(r"unfoldx (\d+\.\d+\.\d+)", result.stdout.strip())
-        return (result.returncode == 0 and version is not None
-                and tuple(map(int, version[1].split("."))) >= tuple(map(int, __version__.split("."))))
-    except (OSError, subprocess.TimeoutExpired, UnicodeError):
-        return False
+    except (OSError, subprocess.SubprocessError, UnicodeError):
+        return None
+    version = re.fullmatch(r"unfoldx (\d+\.\d+\.\d+)", result.stdout.strip())
+    return tuple(map(int, version[1].split("."))) if result.returncode == 0 and version else None
+
+
+def _status(executable: str, emit: Emitter | None = None) -> str:
+    """current, outdated, or unknown when --version gave no answer; only outdated earns an upgrade hint."""
+    version = _version(executable)
+    if version is None:
+        if emit:
+            emit.note(f"warning: version probe failed for {executable}. Check it with: {executable} --version")
+        return "unknown"
+    return "current" if version >= tuple(map(int, __version__.split("."))) else "outdated"
+
+
+def _current(executable: str) -> bool:
+    return _status(executable) == "current"
 
 
 def _version_hint(command: str) -> str:
@@ -74,7 +87,8 @@ def _install_cli(emit: Emitter) -> Installation:
         managed = _managed_cli(uv) if uv else None
         if managed and managed[0] == "unfoldx-mcp":
             emit.note("Using the CLI provided by unfoldx-mcp. Upgrade with: uv tool upgrade unfoldx-mcp")
-            hint = None if _current(managed[1]) else _version_hint("uv tool upgrade unfoldx-mcp")
+            hint = (_version_hint("uv tool upgrade unfoldx-mcp")
+                    if _status(managed[1], emit) == "outdated" else None)
             return Installation("provided by unfoldx-mcp", managed[1], hint)
         if existing and _current(existing):
             return Installation("already installed", existing)
@@ -96,11 +110,12 @@ def _install_cli(emit: Emitter) -> Installation:
     if managed:
         emit.note(f'warning: kept existing {managed[0]} tool. Review its version pin before retrying '
                   f'uv tool upgrade "{requirement}". Run the latest with: uvx unfoldx@latest whoami')
-        return Installation("warning: existing tool retained", managed[1],
-                            _version_hint(f'uv tool upgrade "{requirement}" (check the existing pin)'))
+        hint = (_version_hint(f'uv tool upgrade "{requirement}" (check the existing pin)')
+                if _status(managed[1], emit) == "outdated" else None)
+        return Installation("warning: existing tool retained", managed[1], hint)
     emit.note("warning: CLI setup incomplete. Check ownership and pins with 'uv tool list --show-paths', "
               f"then retry 'uv tool {action} \"{requirement}\"'. For pipx use 'pipx upgrade unfoldx', "
               "for pip use 'python -m pip install --user -U unfoldx'. Fallback: uvx unfoldx@latest whoami")
     hint = (_version_hint("pipx upgrade unfoldx or python -m pip install --user -U unfoldx")
-            if existing and not _current(existing) else None)
+            if existing and _status(existing, emit) == "outdated" else None)
     return Installation("warning: check installation", existing, hint)

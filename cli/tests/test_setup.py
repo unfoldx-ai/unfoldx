@@ -483,15 +483,31 @@ exec {sleep} 30
     sandbox.assert_not_called()
 
 
-@pytest.mark.parametrize("version, mismatch", [("0.11.4", True), (__version__, False)])
+@pytest.mark.parametrize("version, mismatch", [("0.11.4", True), (__version__, False), (None, False)])
 def test_uv_failure_hint_only_for_old_cli(cli, sandbox, tmp_path, version, mismatch):
     bin_dir = tmp_path / "bin"
     (bin_dir / "uv").unlink()
     (bin_dir / "uv").write_text("#!/bin/sh\necho broken >&2\nexit 2\n")
-    (bin_dir / "unfoldx").write_text(f"#!/bin/sh\necho unfoldx {version}\n")
+    # None: a CLI whose --version fails, so its version is unknown rather than old.
+    (bin_dir / "unfoldx").write_text(f"#!/bin/sh\necho unfoldx {version}\n" if version else "#!/bin/sh\nexit 1\n")
     for name in ("uv", "unfoldx"):
         (bin_dir / name).chmod(0o755)
-    code, out, _ = cli("setup", "--no-login")
+    code, out, err = cli("setup", "--no-login")
     assert code == 0 and out["data"]["cli_status"] == "warning: check installation"
     assert bool(out["data"]["upgrade_hint"]) is mismatch
     assert ("version mismatch" in _human(out["data"])[-1]) is mismatch
+    assert ("version probe failed" in err) is (version is None)
+
+
+@pytest.mark.parametrize("owner, uv_works", [("unfoldx-mcp", True), ("unfoldx", False)])
+def test_unknown_managed_version_gets_no_upgrade_hint(monkeypatch, owner, uv_works):
+    from unfoldx_cli import setup_cli
+    emit = Mock()
+    monkeypatch.setattr(setup_cli.shutil, "which", lambda name, **_: "/uv" if name == "uv" else None)
+    monkeypatch.setattr(setup_cli, "_managed_cli", lambda uv: (owner, "/tools/unfoldx"))
+    monkeypatch.setattr(setup_cli, "_version", lambda executable: None)
+    if not uv_works:
+        monkeypatch.setattr(setup_cli.subprocess, "run", Mock(side_effect=subprocess.CalledProcessError(2, "uv")))
+    installation = setup_cli._install_cli(emit)
+    assert installation.executable == "/tools/unfoldx" and installation.upgrade_hint is None
+    assert any("version probe failed" in call.args[0] for call in emit.note.call_args_list)
