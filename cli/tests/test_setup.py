@@ -447,6 +447,18 @@ def test_installed_whoami_error_never_starts_device_login(cli, sandbox, tmp_path
     sandbox.assert_not_called()
 
 
+def test_installed_whoami_request_timeout(cli, sandbox, tmp_path, platform):
+    from fake_platform import TOKEN
+    calls, store = _real_installed_cli(tmp_path)
+    store.write_text(json.dumps({"tokens": {platform.base + "/api": TOKEN}}))
+    platform.stalls = 1
+    code, out, _ = cli("setup", "--timeout", "0.5")
+    assert code == 8 and out["error"]["code"] == "request_timeout"
+    assert calls.read_text().splitlines() == ["whoami"]
+    assert "/api/v2/auth/device" not in [path for _, path, _ in platform.requests]
+    sandbox.assert_not_called()
+
+
 def test_installed_whoami_rejected_credential_logs_in_again(cli, sandbox, tmp_path, platform):
     calls, store = _real_installed_cli(tmp_path)
     store.write_text(json.dumps({"tokens": {platform.base + "/api": "expired"}}))
@@ -461,6 +473,9 @@ def test_installed_whoami_rejected_credential_logs_in_again(cli, sandbox, tmp_pa
     ('{"ok":false,"error":{"type":"timeout","code":"request_timeout","message":"Request timed out."}}',
      8, "request_timeout"),
     ("not json", 6, "installed_whoami_failed"),
+    ('{"ok":false,"error":{"type":"auth_failed","code":"insufficient_scope","message":""}}', 3, "insufficient_scope"),
+    ('{"ok":false,"error":{"type":"auth_failed","code":"account_suspended","message":"suspended"}}',
+     3, "account_suspended"),
 ])
 def test_installed_whoami_failure_is_reported(cli, sandbox, tmp_path, platform, monkeypatch, reply, exit_code, error_code):
     if reply is None:
@@ -513,22 +528,22 @@ def test_unknown_managed_version_gets_no_upgrade_hint(monkeypatch, owner, uv_wor
     assert any("version probe failed" in call.args[0] for call in emit.note.call_args_list)
 
 
-@pytest.mark.parametrize("scenario", ["fresh", "existing_tool", "uv_first"])
+@pytest.mark.parametrize("scenario", ["fresh", "existing_tool", "uv_first", "unknown"])
 def test_older_cli_earlier_on_path(cli, sandbox, tmp_path, monkeypatch, scenario):
     if scenario == "existing_tool":
         subprocess.run(["uv", "tool", "install", "unfoldx"], check=True)
     old = tmp_path / "old-bin"
     old.mkdir()
-    (old / "unfoldx").write_text("#!/bin/sh\necho unfoldx 0.11.4\n")
+    (old / "unfoldx").write_text("#!/bin/sh\nexit 1\n" if scenario == "unknown" else "#!/bin/sh\necho unfoldx 0.11.4\n")
     (old / "unfoldx").chmod(0o755)
     uv_bin = tmp_path / "bin"
     path = [uv_bin, old] if scenario == "uv_first" else [old, uv_bin]
     monkeypatch.setenv("PATH", os.pathsep.join(map(str, path)))
     code, out, err = cli("setup", "--no-login")
     assert code == 0
-    assert out["data"]["cli_status"] == {"fresh": "installed", "existing_tool": "already installed",
-                                         "uv_first": "installed"}[scenario]
-    shadowed = scenario != "uv_first"
+    assert out["data"]["cli_status"] == {"existing_tool": "already installed"}.get(scenario, "installed")
+    assert ("its version is unknown" in err) is (scenario == "unknown")
+    shadowed = scenario in ("fresh", "existing_tool")
     assert ("PATH runs unfoldx 0.11.4" in err) is shadowed
     if shadowed:
         assert str(old / "unfoldx") in err and str(uv_bin / "unfoldx") in err

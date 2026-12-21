@@ -92,6 +92,10 @@ def _warn_if_shadowed(on_path: str, entry: str, emit: Emitter) -> None:
     if _same_file(on_path, entry):
         return
     old, new = _version(on_path), _version(entry)
+    if old is None and new is not None:
+        emit.note(f"warning: {on_path} runs before {entry} on PATH, and its version is unknown. "
+                  f"Check it with: {on_path} --version")
+        return
     if old is None or new is None or old >= new:
         return
     show = lambda v: ".".join(map(str, v))  # noqa: E731

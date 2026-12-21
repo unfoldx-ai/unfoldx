@@ -174,10 +174,14 @@ def _skills(targets: list[Path], dry_run: bool, emit: Emitter) -> list[dict]:
 _PROBE_GRACE_SEC = 10.0
 
 
+# Only a missing or rejected credential warrants a new device code. Missing
+# scopes, rate limits, timeouts and unknown auth codes surface unchanged.
+_RELOGIN_CODES = frozenset({"not_logged_in", "credential_invalid", "credential_expired", "credential_revoked",
+                            "http_401"})
+
+
 def _needs_login(exc: UnfoldxError) -> bool:
-    # Only a missing or rejected credential warrants a new device code. Missing
-    # scopes, rate limits and timeouts would survive a new login, so they surface.
-    return exc.type == "auth_failed" and exc.code != "insufficient_scope"
+    return exc.type == "auth_failed" and exc.code in _RELOGIN_CODES
 
 
 def _installed_whoami(executable: str, settings: Settings) -> None:
@@ -208,13 +212,15 @@ def _installed_whoami(executable: str, settings: Settings) -> None:
 def _relayed(response) -> UnfoldxError | None:
     """Rebuild the installed CLI's error envelope, keeping only well-formed fields."""
     error = response.get("error") if isinstance(response, dict) else None
-    if not (isinstance(error, dict) and error.get("type") in ERROR_TYPE_EXIT_CODES
-            and isinstance(error.get("message"), str) and error["message"]):
+    if not (isinstance(error, dict) and error.get("type") in ERROR_TYPE_EXIT_CODES):
         return None
-    code, retry_after = error.get("code"), error.get("retry_after_sec")
-    outcome, details = error.get("outcome"), error.get("details")
+    code, message = error.get("code"), error.get("message")
+    code = code if isinstance(code, str) and code else None
+    retry_after, outcome, details = error.get("retry_after_sec"), error.get("outcome"), error.get("details")
     valid_retry = isinstance(retry_after, (int, float)) and not isinstance(retry_after, bool) and retry_after >= 0
-    return UnfoldxError(error["type"], error["message"], code=code if isinstance(code, str) and code else None,
+    # The type and code decide the exit; an empty message must not drop them.
+    message = message if isinstance(message, str) and message else code or error["type"]
+    return UnfoldxError(error["type"], message, code=code,
                         retryable=error.get("retryable") is True,
                         retry_after_sec=retry_after if valid_retry else None,
                         outcome=outcome if isinstance(outcome, str) else None,
