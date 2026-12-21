@@ -511,3 +511,26 @@ def test_unknown_managed_version_gets_no_upgrade_hint(monkeypatch, owner, uv_wor
     installation = setup_cli._install_cli(emit)
     assert installation.executable == "/tools/unfoldx" and installation.upgrade_hint is None
     assert any("version probe failed" in call.args[0] for call in emit.note.call_args_list)
+
+
+@pytest.mark.parametrize("scenario", ["fresh", "existing_tool", "uv_first"])
+def test_older_cli_earlier_on_path(cli, sandbox, tmp_path, monkeypatch, scenario):
+    if scenario == "existing_tool":
+        subprocess.run(["uv", "tool", "install", "unfoldx"], check=True)
+    old = tmp_path / "old-bin"
+    old.mkdir()
+    (old / "unfoldx").write_text("#!/bin/sh\necho unfoldx 0.11.4\n")
+    (old / "unfoldx").chmod(0o755)
+    uv_bin = tmp_path / "bin"
+    path = [uv_bin, old] if scenario == "uv_first" else [old, uv_bin]
+    monkeypatch.setenv("PATH", os.pathsep.join(map(str, path)))
+    code, out, err = cli("setup", "--no-login")
+    assert code == 0
+    assert out["data"]["cli_status"] == {"fresh": "installed", "existing_tool": "already installed",
+                                         "uv_first": "installed"}[scenario]
+    shadowed = scenario != "uv_first"
+    assert ("PATH runs unfoldx 0.11.4" in err) is shadowed
+    if shadowed:
+        assert str(old / "unfoldx") in err and str(uv_bin / "unfoldx") in err
+        assert f"Move {uv_bin} ahead of {old}" in err
+    assert subprocess.check_output([uv_bin / "unfoldx", "--version"], text=True).strip() == f"unfoldx {__version__}"

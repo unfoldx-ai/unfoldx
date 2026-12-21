@@ -70,10 +70,46 @@ def _version_hint(command: str) -> str:
     return f"CLI version mismatch (need unfoldx >= {__version__}). Upgrade with: {command}"
 
 
+def _tool_entry() -> str | None:
+    uv = shutil.which("uv")
+    try:
+        managed = _managed_cli(uv) if uv else None
+    except (OSError, subprocess.SubprocessError, UnicodeError):
+        return None
+    return managed[1] if managed else None
+
+
+def _same_file(a: str, b: str) -> bool:
+    try:
+        return os.path.samefile(a, b)
+    except OSError:
+        return Path(a).resolve() == Path(b).resolve()
+
+
+def _warn_if_shadowed(on_path: str, entry: str, emit: Emitter) -> None:
+    # An older copy earlier on PATH (pip, pipx, a package manager) keeps
+    # running instead of the CLI that uv just installed or verified.
+    if _same_file(on_path, entry):
+        return
+    old, new = _version(on_path), _version(entry)
+    if old is None or new is None or old >= new:
+        return
+    show = lambda v: ".".join(map(str, v))  # noqa: E731
+    emit.note(f"warning: PATH runs unfoldx {show(old)} at {on_path} before unfoldx {show(new)} at {entry}. "
+              f"Move {Path(entry).parent} ahead of {Path(on_path).parent} in PATH, or remove the older copy, "
+              "then restart your shell.")
+
+
 def install_cli(emit: Emitter) -> Installation:
     installation = _install_cli(emit)
-    if not _persistent_cli() and (installation.executable or installation.status == "installed"):
-        emit.note("warning: unfoldx is not on PATH. Run uv tool update-shell and restart your shell.")
+    on_path = _persistent_cli()
+    if not on_path:
+        if installation.executable or installation.status == "installed":
+            emit.note("warning: unfoldx is not on PATH. Run uv tool update-shell and restart your shell.")
+        return installation
+    entry = installation.executable or (_tool_entry() if installation.status == "installed" else None)
+    if entry:
+        _warn_if_shadowed(on_path, entry, emit)
     return installation
 
 
