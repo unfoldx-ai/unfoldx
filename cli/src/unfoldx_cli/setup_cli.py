@@ -101,5 +101,6 @@ def _install_cli(emit: Emitter) -> Installation:
     emit.note("warning: CLI setup incomplete. Check ownership and pins with 'uv tool list --show-paths', "
               f"then retry 'uv tool {action} \"{requirement}\"'. For pipx use 'pipx upgrade unfoldx', "
               "for pip use 'python -m pip install --user -U unfoldx'. Fallback: uvx unfoldx@latest whoami")
-    hint = _version_hint("pipx upgrade unfoldx or python -m pip install --user -U unfoldx") if existing else None
+    hint = (_version_hint("pipx upgrade unfoldx or python -m pip install --user -U unfoldx")
+            if existing and not _current(existing) else None)
     return Installation("warning: check installation", existing, hint)

@@ -366,17 +366,35 @@ def test_tool_list_stderr_is_quiet(sandbox, capfd):
     assert capfd.readouterr().err == ""
 
 
-def test_installed_login_failure_never_falls_back(cli, sandbox, tmp_path, platform):
+@pytest.mark.parametrize("reply, exit_code, error_code", [
+    ('{"ok":false}', 3, "installed_login_failed"),
+    ('{"ok":false,"error":{"type":"timeout","code":"login_expired","message":"expired"}}', 8, "login_expired"),
+])
+def test_installed_login_failure_never_falls_back(cli, sandbox, tmp_path, platform, reply, exit_code, error_code):
     tool = tmp_path / "bin/unfoldx"
     tool.write_text(f"""#!/bin/sh
 if [ "$1" = "--version" ]; then echo unfoldx {__version__}; exit 0; fi
 echo "$1" >> "$HOME/calls"
-echo '{{"ok":false}}'
+echo {shlex.quote(reply)}
 exit 3
 """)
     tool.chmod(0o755)
     code, out, _ = cli("setup")
-    assert code == 3 and out["error"]["code"] == "installed_login_failed"
+    assert code == exit_code and out["error"]["code"] == error_code
     assert (tmp_path / "calls").read_text().splitlines() == ["whoami", "login"]
     assert not platform.requests
     sandbox.assert_not_called()
+
+
+@pytest.mark.parametrize("version, mismatch", [("0.11.4", True), (__version__, False)])
+def test_uv_failure_hint_only_for_old_cli(cli, sandbox, tmp_path, version, mismatch):
+    bin_dir = tmp_path / "bin"
+    (bin_dir / "uv").unlink()
+    (bin_dir / "uv").write_text("#!/bin/sh\necho broken >&2\nexit 2\n")
+    (bin_dir / "unfoldx").write_text(f"#!/bin/sh\necho unfoldx {version}\n")
+    for name in ("uv", "unfoldx"):
+        (bin_dir / name).chmod(0o755)
+    code, out, _ = cli("setup", "--no-login")
+    assert code == 0 and out["data"]["cli_status"] == "warning: check installation"
+    assert bool(out["data"]["upgrade_hint"]) is mismatch
+    assert ("version mismatch" in _human(out["data"])[-1]) is mismatch

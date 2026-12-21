@@ -21,7 +21,7 @@ from .api import ApiClient
 from .commands import device_login, open_login_url
 from .config import Settings
 from .credentials import load_token
-from .errors import EXIT_OK, UnfoldxError
+from .errors import ERROR_TYPE_EXIT_CODES, EXIT_OK, UnfoldxError
 from .output import Emitter
 from .setup_cli import Installation, install_cli
 
@@ -202,6 +202,11 @@ def _installed_login(executable: str, settings: Settings, emit: Emitter, open_br
         raise UnfoldxError("environment", f"Cannot complete login with {executable}. Retry unfoldx login.",
                            code="installed_login_failed") from exc
     if proc.returncode or not isinstance(response, dict) or response.get("ok") is not True:
+        error = response.get("error") if isinstance(response, dict) else None
+        # Relay the installed CLI's own error so agents can branch on it.
+        if isinstance(error, dict) and error.get("type") in ERROR_TYPE_EXIT_CODES and error.get("message"):
+            raise UnfoldxError(error["type"], str(error["message"]), code=error.get("code"),
+                               retryable=bool(error.get("retryable")))
         raise UnfoldxError("auth_failed", "Installed CLI login failed. Retry unfoldx login.",
                            code="installed_login_failed")
     return {"logged_in": True, "reused": False}
