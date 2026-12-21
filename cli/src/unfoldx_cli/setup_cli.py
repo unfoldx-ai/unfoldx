@@ -1,0 +1,90 @@
+"""Resolve the persistent CLI behind a potentially temporary uvx launcher."""
+
+from __future__ import annotations
+
+import os
+import re
+import shutil
+import subprocess
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+
+from . import __version__
+from .output import Emitter
+
+
+@dataclass(frozen=True)
+class Installation:
+    status: str
+    executable: str | None = None
+
+
+def _managed_cli(uv: str) -> tuple[str, str] | None:
+    listing = subprocess.run([uv, "tool", "list", "--show-paths", "--color", "never"],
+                             stdout=subprocess.PIPE, text=True, check=True, timeout=15)
+    owner = None
+    for line in listing.stdout.splitlines():
+        if not line.startswith("- "):
+            owner = line.partition(" ")[0]
+        elif owner and (entry := re.fullmatch(r"- unfoldx(?:\.exe)? \((.+)\)", line)):
+            return owner, entry[1]
+    return None
+
+
+def _persistent_cli() -> str | None:
+    # uvx prepends its environment to PATH. Counting that copy as installed
+    # would leave a new user without a CLI after the installer exits.
+    scripts = Path(sys.prefix) / ("Scripts" if os.name == "nt" else "bin")
+    search = [p for p in os.environ.get("PATH", "").split(os.pathsep) if p and (sys.prefix == sys.base_prefix or Path(p) != scripts)]
+    return shutil.which("unfoldx", path=os.pathsep.join(search)) if search else None
+
+
+def _current(executable: str) -> bool:
+    try:
+        # Avoid creating stale bytecode just before an in-place upgrade.
+        result = subprocess.run([executable, "--version"], capture_output=True, text=True, timeout=5,
+                                env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"})
+        version = re.fullmatch(r"unfoldx (\d+\.\d+\.\d+)", result.stdout.strip())
+        return (result.returncode == 0 and version is not None
+                and tuple(map(int, version[1].split("."))) >= tuple(map(int, __version__.split("."))))
+    except (OSError, subprocess.TimeoutExpired, UnicodeError):
+        return False
+
+
+def install_cli(emit: Emitter) -> Installation:
+    uv = shutil.which("uv")
+    requirement = f"unfoldx>={__version__}"
+    action = "install"
+    managed = None
+    try:
+        managed = _managed_cli(uv) if uv else None
+        existing = _persistent_cli()
+        if managed and managed[0] == "unfoldx-mcp":
+            emit.note("Using the CLI provided by unfoldx-mcp. Upgrade with: uv tool upgrade unfoldx-mcp")
+            return Installation("provided by unfoldx-mcp", managed[1])
+        if existing and _current(existing):
+            return Installation("already installed", existing)
+        if managed:
+            owner, executable = managed
+            if owner != "unfoldx":
+                emit.note(f"warning: CLI owned by {owner}. Run the latest with: uvx unfoldx@latest --version")
+                return Installation("other provider", executable)
+            if existing != executable and _current(executable):
+                return Installation("already installed", executable)
+            # Upgrade reuses the original requirements, including extras and
+            # --with packages. Never replace a pinned tool on resolution failure.
+            action = "upgrade"
+        if uv:
+            subprocess.run([uv, "tool", action, requirement], capture_output=True, check=True)
+            return Installation("upgraded" if managed else "installed", managed[1] if managed else None)
+    except (OSError, subprocess.SubprocessError, UnicodeError):
+        pass
+    if managed:
+        emit.note(f'warning: kept existing {managed[0]} tool. Review its version pin before retrying '
+                  f'uv tool upgrade "{requirement}". Run the latest with: uvx unfoldx@latest whoami')
+        return Installation("warning: existing tool retained", managed[1])
+    emit.note("warning: CLI setup incomplete. Check ownership and pins with 'uv tool list --show-paths', "
+              f"then retry 'uv tool {action} \"{requirement}\"'. For pipx use 'pipx upgrade unfoldx', "
+              "for pip use 'python -m pip install --user -U unfoldx'. Fallback: uvx unfoldx@latest whoami")
+    return Installation("warning: check installation")

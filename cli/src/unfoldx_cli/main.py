@@ -59,6 +59,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     setup = sub.add_parser("setup", help="install CLI and agent skill, then authorize in the browser", parents=[common])
     setup.add_argument("--dry-run", action="store_true", help="preview targets without installing or logging in")
+    setup.add_argument("--no-login", action="store_true", help="skip credential checks and browser approval")
     login = sub.add_parser("login", help="authorize this machine in the browser (device code)", parents=[common])
     login.add_argument("--name", "--client-name", dest="client_name",
                        help="key name shown on the approval page (default: unfoldx-cli <version> @ <hostname>)")

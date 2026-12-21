@@ -1,25 +1,46 @@
 """Exercise setup in an isolated home with the real CLI and HTTP device flow."""
 
+import os
+import shlex
+import shutil
+import stat
+import subprocess
+import sys
+import tomllib
 from pathlib import Path
 from unittest.mock import Mock
 
 import pytest
 
 from unfoldx_cli import __version__, setup
+from uv_index import make_index
 
 
 @pytest.fixture
 def sandbox(tmp_path, monkeypatch):
-    monkeypatch.setattr(Path, "home", lambda: tmp_path)
-    monkeypatch.setenv("PATH", str(tmp_path))
+    uv = shutil.which("uv")
+    assert uv, "setup tests require uv"
+    make_index(tmp_path / "index")
+    tools = tmp_path / "bin"
+    tools.mkdir()
+    (tools / Path(uv).name).symlink_to(uv)
+    for key, value in {
+        "HOME": tmp_path, "USERPROFILE": tmp_path, "PATH": tools,
+        "UV_TOOL_DIR": tmp_path / "tools", "UV_TOOL_BIN_DIR": tools,
+        "UV_FIND_LINKS": tmp_path / "index", "UV_CACHE_DIR": tmp_path / "cache",
+        "UV_PYTHON": sys.executable, "UV_NO_INDEX": "1", "UV_OFFLINE": "1",
+        "DISPLAY": ":0",
+    }.items():
+        monkeypatch.setenv(key, str(value))
+    for key in ("CI", "SSH_CONNECTION", "WAYLAND_DISPLAY", "DSH_AGENTS_HOME"):
+        monkeypatch.delenv(key, raising=False)
     for host in setup.HOSTS:
         if host.override:
             monkeypatch.delenv(host.override, raising=False)
-    install = Mock()
+    monkeypatch.setattr(sys.stdin, "isatty", lambda: True)
     browser = Mock(return_value=True)
-    monkeypatch.setattr(setup, "_install_cli", install)
     monkeypatch.setattr("webbrowser.open", browser)
-    return install, browser
+    return browser
 
 
 def test_bundled_skill_matches_repository():
@@ -41,12 +62,14 @@ def test_preview_all_hosts(cli, sandbox, tmp_path, platform):
         ".agents", ".claude", ".cursor", ".workbuddy", ".openclaw"}
     assert list(tmp_path.rglob("*")) == before
     assert not platform.requests
-    for mock in sandbox:
-        mock.assert_not_called()
+    sandbox.assert_not_called()
 
 
 def test_executable_and_custom_directory(cli, sandbox, tmp_path, monkeypatch):
-    monkeypatch.setattr(setup.shutil, "which", lambda cmd: cmd in ("cursor-agent", "kimi"))
+    for name in ("cursor-agent", "kimi"):
+        cmd = tmp_path / "bin" / name
+        cmd.touch()
+        cmd.chmod(0o755)
     state = tmp_path / "state"
     state.mkdir()
     monkeypatch.setenv("OPENCLAW_STATE_DIR", str(state))
@@ -57,17 +80,20 @@ def test_executable_and_custom_directory(cli, sandbox, tmp_path, monkeypatch):
 
 
 def test_backup_browser_and_repeat(cli, sandbox, tmp_path, platform):
-    install, browser = sandbox
+    browser = sandbox
     target = tmp_path / ".claude/skills/unfoldx/SKILL.md"
     target.parent.mkdir(parents=True)
     target.write_bytes(b"local edits")
+    target.chmod(0o640)
     settings = tmp_path / ".claude/settings.json"
     settings.write_bytes(b'{"other":true}')
     code, out, err = cli("setup")
     assert code == 0 and "ABCD-EFGH" in err
-    install.assert_called_once_with(f"unfoldx=={__version__}")
+    assert out["data"]["cli_status"] == "installed"
     browser.assert_called_once_with(platform.site + "/cli-authorize?code=ABCD-EFGH")
     backup = Path(out["data"]["skills"][1]["backup"])
+    assert stat.S_IMODE(target.stat().st_mode) == 0o640
+    assert "Restore:" in err and str(backup) in out["data"]["skills"][1]["restore"]
     assert backup.read_bytes() == b"local edits"
     assert settings.read_bytes() == b'{"other":true}'
     assert target.read_bytes() == Path(setup.__file__).with_name("SKILL.md").read_bytes()
@@ -81,7 +107,7 @@ def test_backup_browser_and_repeat(cli, sandbox, tmp_path, platform):
 
 
 def test_headless_and_expired_token(cli, sandbox, tmp_path, platform):
-    _, browser = sandbox
+    browser = sandbox
     browser.side_effect = OSError("no display")
     store = tmp_path / "config/credentials.json"
     store.parent.mkdir()
@@ -95,21 +121,21 @@ def test_headless_and_expired_token(cli, sandbox, tmp_path, platform):
 def test_invalid_env_token_is_not_masked(cli, sandbox, monkeypatch):
     monkeypatch.setenv("UNFOLDX_TOKEN", "invalid")
     assert cli("setup")[0] == 3
-    sandbox[1].assert_not_called()
+    sandbox.assert_not_called()
 
 
 def test_non_site_url_never_launched(cli, sandbox, platform):
     platform.site = "file:///tmp/example"
     assert cli("setup")[0] == 0
-    sandbox[1].assert_not_called()
+    sandbox.assert_not_called()
 
 
-def test_uv_failure_stops_before_skill_and_auth(cli, tmp_path, monkeypatch, platform):
-    monkeypatch.setattr(Path, "home", lambda: tmp_path)
-    monkeypatch.setattr(setup.shutil, "which", lambda cmd: None)
-    code, out, _ = cli("setup")
-    assert code == 6 and out["error"]["code"] == "install_failed"
-    assert not (tmp_path / ".agents").exists() and not platform.requests
+def test_uv_missing_still_configures_skill_and_login(cli, sandbox, tmp_path, monkeypatch):
+    monkeypatch.setenv("PATH", "")
+    code, out, err = cli("setup")
+    assert code == 0 and "uv tool install" in err
+    assert (tmp_path / ".agents/skills/unfoldx/SKILL.md").exists()
+    assert out["data"]["authorization"]["logged_in"]
 
 
 def test_backup_failure_preserves_original(cli, sandbox, tmp_path, monkeypatch):
@@ -117,9 +143,13 @@ def test_backup_failure_preserves_original(cli, sandbox, tmp_path, monkeypatch):
     skill.parent.mkdir(parents=True)
     skill.write_bytes(b"original")
     monkeypatch.setattr(setup.tempfile, "NamedTemporaryFile", Mock(side_effect=PermissionError()))
-    assert cli("setup")[0] != 0
+    (tmp_path / ".claude").mkdir()
+    code, out, err = cli("setup")
+    assert code == 0 and "warning: skipping" in err
+    assert out["data"]["skills"][0]["action"] == "skipped"
     assert skill.read_bytes() == b"original"
-    sandbox[1].assert_not_called()
+    assert (tmp_path / ".claude/skills/unfoldx/SKILL.md").is_file()
+    sandbox.assert_called_once()
 
 
 def test_shared_link_deduplicated_and_unrelated_link_refused(cli, sandbox, tmp_path):
@@ -134,28 +164,163 @@ def test_shared_link_deduplicated_and_unrelated_link_refused(cli, sandbox, tmp_p
     link.unlink()
     link.symlink_to(tmp_path, target_is_directory=True)
     code, out, _ = cli("setup")
-    assert code == 6 and out["error"]["code"] == "linked_skill"
+    assert code == 0 and out["data"]["skills"][1]["action"] == "skipped"
     assert not (tmp_path / "SKILL.md").exists()
-
-
-def test_uv_install_pinned_without_force(monkeypatch):
-    monkeypatch.setattr(setup.shutil, "which", lambda cmd: "/path with spaces/uv")
-    run = Mock(return_value=Mock(returncode=1))
-    monkeypatch.setattr(setup.subprocess, "run", run)
-    with pytest.raises(setup.UnfoldxError, match="Could not install"):
-        setup._install_cli(f"unfoldx=={__version__}")
-    run.assert_called_once_with(["/path with spaces/uv", "tool", "install", f"unfoldx=={__version__}"],
-                                stdout=setup.subprocess.DEVNULL)
 
 
 def test_browser_approval_failure_can_resume(cli, sandbox, platform, tmp_path):
     original = platform.site
-    sandbox[1].side_effect = KeyboardInterrupt
+    sandbox.side_effect = KeyboardInterrupt
     from unfoldx_cli.main import main
     assert main(["setup"]) == 130
     target = tmp_path / ".agents/skills/unfoldx/SKILL.md"
     assert target.is_file()
-    sandbox[1].side_effect = None
+    sandbox.side_effect = None
     code, out, _ = cli("setup")
     assert code == 0 and out["data"]["skills"][0]["action"] == "unchanged"
-    sandbox[1].assert_called_with(original + "/cli-authorize?code=ABCD-EFGH")
+    sandbox.assert_called_with(original + "/cli-authorize?code=ABCD-EFGH")
+
+
+def test_existing_mcp_provider(cli, sandbox, tmp_path):
+    subprocess.run(["uv", "tool", "install", "unfoldx-mcp", "--with-executables-from", "unfoldx",
+                    "--with", "keyring"], check=True)
+    receipt = tmp_path / "tools/unfoldx-mcp/uv-receipt.toml"
+    original = receipt.read_bytes()
+    code, out, _ = cli("setup")
+    assert code == 0 and out["data"]["cli_status"] == "provided by unfoldx-mcp"
+    assert receipt.read_bytes() == original and not (tmp_path / "tools/unfoldx").exists()
+    assert (tmp_path / ".agents/skills/unfoldx/SKILL.md").is_file()
+    sandbox.assert_called_once()
+
+
+@pytest.mark.parametrize("version", ["0.11.4", __version__])
+def test_real_uv_external_conflict(cli, sandbox, tmp_path, version):
+    executable = tmp_path / "bin/unfoldx"
+    script = f"#!/bin/sh\necho unfoldx {version}\n"
+    executable.write_text(script)
+    executable.chmod(0o755)
+    code, out, err = cli("setup")
+    assert code == 0 and executable.read_text() == script
+    if version == __version__:
+        assert out["data"]["cli_status"] == "already installed"
+    else:
+        assert "pipx upgrade unfoldx" in err and "pip install --user" in err
+    assert not (tmp_path / "tools/unfoldx/uv-receipt.toml").exists()
+    assert (tmp_path / ".agents/skills/unfoldx/SKILL.md").is_file()
+    sandbox.assert_called_once()
+
+
+@pytest.mark.parametrize("pinned", [False, True])
+def test_uv_preserves_keyring_and_extras(cli, sandbox, tmp_path, pinned):
+    current = next((tmp_path / "index").glob(f"unfoldx-{__version__}-*.whl"))
+    hidden = current.rename(tmp_path / current.name)
+    req = "unfoldx[keychain]" + ("==0.11.4" if pinned else "")
+    subprocess.run(["uv", "tool", "install", req, "--with", "keyring"], check=True)
+    hidden.rename(current)
+    code, out, err = cli("setup")
+    assert code == 0
+    if pinned:
+        assert "uv tool upgrade" in err
+    else:
+        assert out["data"]["cli_status"] == "upgraded"
+    tool = tmp_path / "tools/unfoldx"
+    requirements = tomllib.loads((tool / "uv-receipt.toml").read_text())["tool"]["requirements"]
+    assert any(r["name"] == "keyring" for r in requirements)
+    assert any(r["name"] == "unfoldx" and r["extras"] == ["keychain"] for r in requirements)
+    subprocess.run([tool / "bin/python", "-c", "import keyring"], check=True)
+    expected = "0.11.4" if pinned else __version__
+    assert subprocess.check_output(["unfoldx", "--version"], text=True).strip() == f"unfoldx {expected}"
+
+
+@pytest.mark.parametrize("directory", [".claude", ".claude/skills"])
+def test_dotfiles_directory(cli, sandbox, tmp_path, directory):
+    real = tmp_path / "dotfiles"
+    real.mkdir()
+    link = tmp_path / directory
+    link.parent.mkdir(exist_ok=True)
+    link.symlink_to(real, target_is_directory=True)
+    target = (tmp_path / ".claude/skills/unfoldx/SKILL.md").resolve()
+    code, out, _ = cli("setup", "--dry-run")
+    assert code == 0 and out["data"]["skills"][1]["path"] == str(target)
+    assert not target.exists()
+    assert cli("setup")[0] == 0
+    assert link.is_symlink() and target.is_file()
+    sandbox.assert_called_once()
+
+
+@pytest.mark.parametrize("reason", ["no_tty", "ci", "flag"])
+def test_skip_device_login(cli, sandbox, platform, monkeypatch, reason):
+    if reason == "no_tty":
+        monkeypatch.setattr(sys.stdin, "isatty", lambda: False)
+    if reason == "ci":
+        monkeypatch.setenv("CI", "true")
+    code, out, err = cli("setup", *(["--no-login"] if reason == "flag" else []))
+    assert code == 0 and out["data"]["authorization"]["skipped"]
+    assert not platform.requests
+    if reason != "flag":
+        assert "UNFOLDX_TOKEN" in err
+    sandbox.assert_not_called()
+
+
+@pytest.mark.parametrize("reason", ["ssh", "headless"])
+def test_manual_browser(cli, sandbox, monkeypatch, reason):
+    if reason == "ssh":
+        monkeypatch.setenv("SSH_CONNECTION", "example")
+    else:
+        monkeypatch.setattr(sys, "platform", "linux")
+        monkeypatch.delenv("DISPLAY")
+    code, out, err = cli("setup")
+    assert code == 0 and "ABCD-EFGH" in err and out["data"]["authorization"]["logged_in"]
+    sandbox.assert_not_called()
+
+
+def test_new_skill_umask_and_dsh_root(cli, sandbox, tmp_path, monkeypatch):
+    (tmp_path / ".dsh").mkdir()
+    monkeypatch.setenv("DSH_AGENTS_HOME", str(tmp_path / "shared"))
+    old = os.umask(0o027)
+    try:
+        assert cli("setup")[0] == 0
+    finally:
+        os.umask(old)
+    for root in (".agents", "shared"):
+        assert stat.S_IMODE((tmp_path / root / "skills/unfoldx/SKILL.md").stat().st_mode) == 0o640
+
+
+def test_concurrent_same_content_no_backup(tmp_path):
+    target = tmp_path / "SKILL.md"
+    target.write_bytes(b"new")
+    row = {"action": "backup_and_update"}
+    setup._write(target, b"new", b"old", row, Mock())
+    assert row == {"action": "unchanged"}
+    assert list(tmp_path.iterdir()) == [target]
+
+
+def test_external_file_link_isolated_from_other_hosts(cli, sandbox, tmp_path):
+    dest = tmp_path / "external"
+    dest.write_bytes(b"mine")
+    path = tmp_path / ".claude/skills/unfoldx/SKILL.md"
+    path.parent.mkdir(parents=True)
+    path.symlink_to(dest)
+    (tmp_path / ".cursor").mkdir()
+    for args in [("setup", "--dry-run"), ("setup",)]:
+        code, out, err = cli(*args)
+        assert code == 0 and "warning: skipping" in err
+        assert out["data"]["skills"][1]["action"] == "skipped"
+    assert dest.read_bytes() == b"mine" and path.is_symlink()
+    assert (tmp_path / ".cursor/skills/unfoldx/SKILL.md").is_file()
+    sandbox.assert_called_once()
+
+
+def test_official_update_and_local_edit(tmp_path, monkeypatch):
+    previous = b"version: 0.11.4\nofficial\n"
+    monkeypatch.setattr(setup, "_OFFICIAL", {setup.hashlib.sha256(previous).hexdigest()})
+    target = tmp_path / "unfoldx/SKILL.md"
+    target.parent.mkdir()
+    target.write_bytes(previous)
+    assert setup._skills([target], False, Mock())[0]["action"] == "update"
+    assert not list(target.parent.glob("*.bak"))
+    target.write_bytes(previous + b"custom")
+    row = setup._skills([target], False, Mock())[0]
+    assert row["action"] == "backup_and_update"
+    subprocess.run(shlex.split(row["restore"]), check=True)
+    assert target.read_bytes() == previous + b"custom"
