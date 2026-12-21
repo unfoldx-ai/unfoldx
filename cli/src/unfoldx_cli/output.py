@@ -68,6 +68,8 @@ def _human(data: dict) -> list[str]:
         lines.extend(f"  {row['action']}: {row['path']}" for row in data["skills"])
         if data["authorization"].get("logged_in"):
             lines.append("Authorized. Start a new agent session to use the UnfoldX skill.")
+        if data.get("upgrade_hint"):
+            lines.append(data["upgrade_hint"])
         return lines
     if 'auto_approve_limit' in data:
         return _credits(data)

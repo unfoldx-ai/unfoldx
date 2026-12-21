@@ -48,6 +48,18 @@ def cmd_login(args, settings: Settings, emit: Emitter) -> int:
     return EXIT_OK
 
 
+def open_login_url(login_url: str) -> None:
+    from urllib.parse import urlsplit
+
+    # Keep the printed URL as a fallback for SSH and custom deployments.
+    try:
+        url = urlsplit(login_url)
+        if url.scheme == "https" and url.netloc in SITE_HOSTS | {"dev.unfoldx.ai", "stage.unfoldx.ai"}:
+            webbrowser.open(login_url)
+    except (ValueError, OSError, webbrowser.Error):
+        pass
+
+
 def device_login(client_name: str | None, settings: Settings, emit: Emitter, *, open_browser=False) -> dict:
     name = _resolve_client_name(client_name)
     client = ApiClient(settings.api_base, None, settings.timeout_sec, client="cli")
@@ -57,15 +69,7 @@ def device_login(client_name: str | None, settings: Settings, emit: Emitter, *, 
                          content="login")
     emit.note(f"Open {login_url} and approve code {grant['user_code']}.")
     if open_browser:
-        from urllib.parse import urlsplit
-
-        # Keep the printed URL as a fallback for SSH and custom deployments.
-        try:
-            url = urlsplit(login_url)
-            if url.scheme == "https" and url.netloc in SITE_HOSTS | {"dev.unfoldx.ai", "stage.unfoldx.ai"}:
-                webbrowser.open(login_url)
-        except (ValueError, OSError, webbrowser.Error):
-            pass
+        open_login_url(login_url)
     interval = max(float(grant.get("interval", 5)), 0.0)
     deadline = time.monotonic() + float(grant.get("expires_in", 600))
     while True:

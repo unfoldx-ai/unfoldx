@@ -18,11 +18,12 @@ from .output import Emitter
 class Installation:
     status: str
     executable: str | None = None
+    upgrade_hint: str | None = None
 
 
 def _managed_cli(uv: str) -> tuple[str, str] | None:
     listing = subprocess.run([uv, "tool", "list", "--show-paths", "--color", "never"],
-                             stdout=subprocess.PIPE, text=True, check=True, timeout=15)
+                             capture_output=True, text=True, check=True, timeout=15)
     owner = None
     for line in listing.stdout.splitlines():
         if not line.startswith("- "):
@@ -52,17 +53,29 @@ def _current(executable: str) -> bool:
         return False
 
 
+def _version_hint(command: str) -> str:
+    return f"CLI version mismatch (need unfoldx >= {__version__}). Upgrade with: {command}"
+
+
 def install_cli(emit: Emitter) -> Installation:
+    installation = _install_cli(emit)
+    if not _persistent_cli() and (installation.executable or installation.status == "installed"):
+        emit.note("warning: unfoldx is not on PATH. Run uv tool update-shell and restart your shell.")
+    return installation
+
+
+def _install_cli(emit: Emitter) -> Installation:
     uv = shutil.which("uv")
     requirement = f"unfoldx>={__version__}"
     action = "install"
     managed = None
+    existing = _persistent_cli()
     try:
         managed = _managed_cli(uv) if uv else None
-        existing = _persistent_cli()
         if managed and managed[0] == "unfoldx-mcp":
             emit.note("Using the CLI provided by unfoldx-mcp. Upgrade with: uv tool upgrade unfoldx-mcp")
-            return Installation("provided by unfoldx-mcp", managed[1])
+            hint = None if _current(managed[1]) else _version_hint("uv tool upgrade unfoldx-mcp")
+            return Installation("provided by unfoldx-mcp", managed[1], hint)
         if existing and _current(existing):
             return Installation("already installed", existing)
         if managed:
@@ -83,8 +96,10 @@ def install_cli(emit: Emitter) -> Installation:
     if managed:
         emit.note(f'warning: kept existing {managed[0]} tool. Review its version pin before retrying '
                   f'uv tool upgrade "{requirement}". Run the latest with: uvx unfoldx@latest whoami')
-        return Installation("warning: existing tool retained", managed[1])
+        return Installation("warning: existing tool retained", managed[1],
+                            _version_hint(f'uv tool upgrade "{requirement}" (check the existing pin)'))
     emit.note("warning: CLI setup incomplete. Check ownership and pins with 'uv tool list --show-paths', "
               f"then retry 'uv tool {action} \"{requirement}\"'. For pipx use 'pipx upgrade unfoldx', "
               "for pip use 'python -m pip install --user -U unfoldx'. Fallback: uvx unfoldx@latest whoami")
-    return Installation("warning: check installation")
+    hint = _version_hint("pipx upgrade unfoldx or python -m pip install --user -U unfoldx") if existing else None
+    return Installation("warning: check installation", existing, hint)

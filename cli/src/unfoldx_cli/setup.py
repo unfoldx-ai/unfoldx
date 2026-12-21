@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import secrets
 import shlex
 import shutil
@@ -17,7 +18,7 @@ from pathlib import Path
 
 from . import __version__
 from .api import ApiClient
-from .commands import device_login
+from .commands import device_login, open_login_url
 from .config import Settings
 from .credentials import load_token
 from .errors import EXIT_OK, UnfoldxError
@@ -94,6 +95,7 @@ def _read(path: Path) -> bytes | None:
 
 # Exact published skills, not a version header that a local edit could retain.
 _OFFICIAL = {
+    "563bb6efcbec649e66a626b79098eaa86ffc929510443ca0eaa841476d929aa7",  # 0.11.5
     "2e3081c449178809a8be4a5ce066506d9d455e11c743c2ac2da09bb654c486cf",  # 0.11.2
     "85ab112f4b956adbf9bf172aba6c4b739b6e2a02bc64dd2e47d6a6b0a8111754",  # 0.11.3
     "2e966e7b6ca19e7487efd5184c8bbd024a90cb675fe54bd2267bf217c2c520c5",
@@ -168,7 +170,7 @@ def _skills(targets: list[Path], dry_run: bool, emit: Emitter) -> list[dict]:
     return actions
 
 
-def _installed_login(executable: str, settings: Settings) -> bool:
+def _installed_logged_in(executable: str, settings: Settings) -> bool:
     # uvx may not have the persistent tool's keyring extra. Ask the installed
     # CLI to verify its own credential without copying tokens between processes.
     try:
@@ -180,14 +182,43 @@ def _installed_login(executable: str, settings: Settings) -> bool:
         return False
 
 
+def _installed_login(executable: str, settings: Settings, emit: Emitter, open_browser: bool) -> dict:
+    # Older CLI versions print the approval prompt on stderr but do not open
+    # the browser. Relay it live, keeping stdout reserved for setup's JSON.
+    command = [executable, "login", "--json", "--api-base", settings.api_base,
+               "--timeout", str(settings.timeout_sec)]
+    try:
+        with tempfile.TemporaryFile(mode="w+", encoding="utf-8") as output:
+            with subprocess.Popen(command, stdout=output, stderr=subprocess.PIPE, text=True) as proc:
+                for line in proc.stderr:
+                    emit.note(line.rstrip())
+                    prompt = re.fullmatch(r"Open (https://\S+) and approve code \S+\.", line.strip())
+                    if open_browser and prompt:
+                        open_login_url(prompt[1])
+                        open_browser = False
+            output.seek(0)
+            response = json.load(output)
+    except (OSError, ValueError) as exc:
+        raise UnfoldxError("environment", f"Cannot complete login with {executable}. Retry unfoldx login.",
+                           code="installed_login_failed") from exc
+    if proc.returncode or not isinstance(response, dict) or response.get("ok") is not True:
+        raise UnfoldxError("auth_failed", "Installed CLI login failed. Retry unfoldx login.",
+                           code="installed_login_failed")
+    return {"logged_in": True, "reused": False}
+
+
 def _authorize(settings: Settings, emit: Emitter, installation: Installation) -> dict:
     interactive = sys.stdin is not None and sys.stdin.isatty() and os.getenv("CI", "").lower() not in ("1", "true", "yes")
     env_token = os.getenv("UNFOLDX_TOKEN", "").strip()
     if not interactive and not env_token:
         emit.note("Device login skipped. Set UNFOLDX_TOKEN or run unfoldx login in a terminal.")
         return {"skipped": True}
-    if installation.executable and not env_token and _installed_login(installation.executable, settings):
-        return {"logged_in": True, "reused": True}
+    headless = sys.platform.startswith("linux") and not (os.getenv("DISPLAY") or os.getenv("WAYLAND_DISPLAY"))
+    open_browser = not headless and not os.getenv("SSH_CONNECTION")
+    if installation.executable and not env_token:
+        if _installed_logged_in(installation.executable, settings):
+            return {"logged_in": True, "reused": True}
+        return _installed_login(installation.executable, settings, emit, open_browser)
     token = load_token(settings.api_base)
     if token:
         try:
@@ -197,17 +228,19 @@ def _authorize(settings: Settings, emit: Emitter, installation: Installation) ->
             if (exc.type != "auth_failed" or exc.code == "insufficient_scope"
                     or os.environ.get("UNFOLDX_TOKEN")):
                 raise
-    headless = sys.platform.startswith("linux") and not (os.getenv("DISPLAY") or os.getenv("WAYLAND_DISPLAY"))
-    return device_login(None, settings, emit, open_browser=not headless and not os.getenv("SSH_CONNECTION"))
+    return device_login(None, settings, emit, open_browser=open_browser)
 
 
 def cmd_setup(args, settings: Settings, emit: Emitter) -> int:
     hosts, targets = _targets(Path.home(), emit)
     installation = Installation("preview") if args.dry_run else install_cli(emit)
     actions = _skills(targets, args.dry_run, emit)
+    if not any(row["action"] in {"create", "update", "backup_and_update", "unchanged"} for row in actions):
+        raise UnfoldxError("environment", "No usable Skill destination. Check the warnings and retry setup.",
+                           code="no_skill_target", details={"skills": actions, "cli_status": installation.status})
     authorization = {"skipped": True}
     if not args.no_login and not args.dry_run:
         authorization = _authorize(settings, emit, installation)
     emit.result({"dry_run": args.dry_run, "cli": f"unfoldx>={__version__}", "cli_status": installation.status,
-                 "hosts": hosts, "skills": actions, "authorization": authorization})
+                 "upgrade_hint": installation.upgrade_hint, "hosts": hosts, "skills": actions, "authorization": authorization})
     return EXIT_OK

@@ -1,5 +1,6 @@
 """Exercise setup in an isolated home with the real CLI and HTTP device flow."""
 
+import hashlib
 import os
 import shlex
 import shutil
@@ -13,6 +14,7 @@ from unittest.mock import Mock
 import pytest
 
 from unfoldx_cli import __version__, setup
+from unfoldx_cli.output import _human
 from uv_index import make_index
 
 
@@ -46,6 +48,7 @@ def sandbox(tmp_path, monkeypatch):
 def test_bundled_skill_matches_repository():
     skill = Path(setup.__file__).with_name("SKILL.md").read_bytes()
     assert skill == (Path(__file__).resolve().parents[2] / "skills/unfoldx/SKILL.md").read_bytes()
+    assert hashlib.sha256(skill.replace(b"\r\n", b"\n")).hexdigest() in setup._OFFICIAL
     assert f"version: {__version__}".encode() in skill
 
 
@@ -181,13 +184,18 @@ def test_browser_approval_failure_can_resume(cli, sandbox, platform, tmp_path):
     sandbox.assert_called_with(original + "/cli-authorize?code=ABCD-EFGH")
 
 
-def test_existing_mcp_provider(cli, sandbox, tmp_path):
+def test_existing_mcp_provider(cli, sandbox, tmp_path, monkeypatch):
+    monkeypatch.delenv("UNFOLDX_NO_KEYRING")
     subprocess.run(["uv", "tool", "install", "unfoldx-mcp", "--with-executables-from", "unfoldx",
                     "--with", "keyring"], check=True)
     receipt = tmp_path / "tools/unfoldx-mcp/uv-receipt.toml"
     original = receipt.read_bytes()
     code, out, _ = cli("setup")
     assert code == 0 and out["data"]["cli_status"] == "provided by unfoldx-mcp"
+    assert (tmp_path / "test-keyring").is_file()
+    assert not (tmp_path / "config/credentials.json").exists()
+    assert "uv tool upgrade unfoldx-mcp" in _human(out["data"])[-1]
+    assert cli("setup")[1]["data"]["authorization"]["reused"]
     assert receipt.read_bytes() == original and not (tmp_path / "tools/unfoldx").exists()
     assert (tmp_path / ".agents/skills/unfoldx/SKILL.md").is_file()
     sandbox.assert_called_once()
@@ -196,7 +204,11 @@ def test_existing_mcp_provider(cli, sandbox, tmp_path):
 @pytest.mark.parametrize("version", ["0.11.4", __version__])
 def test_real_uv_external_conflict(cli, sandbox, tmp_path, version):
     executable = tmp_path / "bin/unfoldx"
-    script = f"#!/bin/sh\necho unfoldx {version}\n"
+    source = Path(setup.__file__).resolve().parents[1]
+    script = f"""#!/bin/sh
+if [ "$1" = "--version" ]; then echo unfoldx {version}; exit 0; fi
+PYTHONPATH={shlex.quote(str(source))} exec {shlex.quote(sys.executable)} -m unfoldx_cli "$@"
+"""
     executable.write_text(script)
     executable.chmod(0o755)
     code, out, err = cli("setup")
@@ -221,6 +233,8 @@ def test_uv_preserves_keyring_and_extras(cli, sandbox, tmp_path, pinned):
     assert code == 0
     if pinned:
         assert "uv tool upgrade" in err
+        last = _human(out["data"])[-1]
+        assert "version mismatch" in last and "uv tool upgrade" in last
     else:
         assert out["data"]["cli_status"] == "upgraded"
     tool = tmp_path / "tools/unfoldx"
@@ -324,3 +338,45 @@ def test_official_update_and_local_edit(tmp_path, monkeypatch):
     assert row["action"] == "backup_and_update"
     subprocess.run(shlex.split(row["restore"]), check=True)
     assert target.read_bytes() == previous + b"custom"
+
+
+def test_tool_bin_outside_path(cli, sandbox, tmp_path, monkeypatch):
+    monkeypatch.setenv("UV_TOOL_BIN_DIR", str(tmp_path / "not-on-path"))
+    code, out, err = cli("setup", "--no-login")
+    assert code == 0 and out["data"]["cli_status"] == "installed"
+    assert "uv tool update-shell" in err
+    assert (tmp_path / "not-on-path/unfoldx").is_file()
+
+
+@pytest.mark.parametrize("preview", [False, True])
+def test_no_usable_skill(cli, sandbox, tmp_path, preview):
+    target = tmp_path / ".agents/skills/unfoldx"
+    target.parent.mkdir(parents=True)
+    target.symlink_to(tmp_path, target_is_directory=True)
+    code, out, _ = cli("setup", *(["--dry-run"] if preview else []))
+    assert code == 6 and out["ok"] is False
+    assert out["error"]["code"] == "no_skill_target"
+    assert out["error"]["details"]["skills"][0]["action"] == "skipped"
+    sandbox.assert_not_called()
+
+
+def test_tool_list_stderr_is_quiet(sandbox, capfd):
+    from unfoldx_cli.setup_cli import _managed_cli
+    assert _managed_cli(shutil.which("uv")) is None
+    assert capfd.readouterr().err == ""
+
+
+def test_installed_login_failure_never_falls_back(cli, sandbox, tmp_path, platform):
+    tool = tmp_path / "bin/unfoldx"
+    tool.write_text(f"""#!/bin/sh
+if [ "$1" = "--version" ]; then echo unfoldx {__version__}; exit 0; fi
+echo "$1" >> "$HOME/calls"
+echo '{{"ok":false}}'
+exit 3
+""")
+    tool.chmod(0o755)
+    code, out, _ = cli("setup")
+    assert code == 3 and out["error"]["code"] == "installed_login_failed"
+    assert (tmp_path / "calls").read_text().splitlines() == ["whoami", "login"]
+    assert not platform.requests
+    sandbox.assert_not_called()
