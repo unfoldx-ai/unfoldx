@@ -170,16 +170,39 @@ def _skills(targets: list[Path], dry_run: bool, emit: Emitter) -> list[dict]:
     return actions
 
 
-def _installed_logged_in(executable: str, settings: Settings) -> bool:
+# Extra seconds for the installed CLI to start before setup stops waiting for it.
+_PROBE_GRACE_SEC = 10.0
+
+
+def _needs_login(exc: UnfoldxError) -> bool:
+    # Only a missing or rejected credential warrants a new device code. Missing
+    # scopes, rate limits and timeouts would survive a new login, so they surface.
+    return exc.type == "auth_failed" and exc.code != "insufficient_scope"
+
+
+def _installed_whoami(executable: str, settings: Settings) -> None:
     # uvx may not have the persistent tool's keyring extra. Ask the installed
     # CLI to verify its own credential without copying tokens between processes.
+    command = [executable, "whoami", "--json", "--api-base", settings.api_base,
+               "--timeout", str(settings.timeout_sec)]
     try:
-        result = subprocess.run([executable, "whoami", "--json", "--api-base", settings.api_base],
-                                capture_output=True, text=True, timeout=settings.timeout_sec)
+        result = subprocess.run(command, capture_output=True, text=True,
+                                timeout=settings.timeout_sec + _PROBE_GRACE_SEC)
+    except subprocess.TimeoutExpired:
+        raise UnfoldxError("timeout", f"{executable} whoami did not answer in time. Retry setup.",
+                           code="installed_whoami_timeout", retryable=True) from None
+    except (OSError, subprocess.SubprocessError, ValueError) as exc:
+        raise UnfoldxError("environment", f"Cannot run {executable} whoami. Check the installation and retry setup.",
+                           code="installed_whoami_failed") from exc
+    try:
         response = json.loads(result.stdout)
-        return result.returncode == 0 and isinstance(response, dict) and response.get("ok") is True
-    except (ValueError, subprocess.SubprocessError, OSError):
-        return False
+    except ValueError:
+        response = None
+    if result.returncode == 0 and isinstance(response, dict) and response.get("ok") is True:
+        return
+    raise _relayed(response) or UnfoldxError(
+        "environment", f"Cannot verify the login of {executable}. Run '{executable} whoami' to see why, then retry setup.",
+        code="installed_whoami_failed")
 
 
 def _relayed(response) -> UnfoldxError | None:
@@ -233,8 +256,12 @@ def _authorize(settings: Settings, emit: Emitter, installation: Installation) ->
     headless = sys.platform.startswith("linux") and not (os.getenv("DISPLAY") or os.getenv("WAYLAND_DISPLAY"))
     open_browser = not headless and not os.getenv("SSH_CONNECTION")
     if installation.executable and not env_token:
-        if _installed_logged_in(installation.executable, settings):
+        try:
+            _installed_whoami(installation.executable, settings)
             return {"logged_in": True, "reused": True}
+        except UnfoldxError as exc:
+            if not _needs_login(exc):
+                raise
         return _installed_login(installation.executable, settings, emit, open_browser)
     token = load_token(settings.api_base)
     if token:
@@ -242,8 +269,7 @@ def _authorize(settings: Settings, emit: Emitter, installation: Installation) ->
             ApiClient(settings.api_base, token, settings.timeout_sec, client="cli").get("/v2/me")
             return {"logged_in": True, "reused": True}
         except UnfoldxError as exc:
-            if (exc.type != "auth_failed" or exc.code == "insufficient_scope"
-                    or os.environ.get("UNFOLDX_TOKEN")):
+            if not _needs_login(exc) or os.environ.get("UNFOLDX_TOKEN"):
                 raise
     return device_login(None, settings, emit, open_browser=open_browser)
 

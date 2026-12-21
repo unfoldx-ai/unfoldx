@@ -47,6 +47,7 @@ class FakePlatform:
         self.commands: dict[str, dict] = {}  # Idempotency-Key -> submitted body
         self.answers: list[dict] = []
         self.revoked = False
+        self.me_error = None  # (status, type, code, extra fields) that GET /v2/me answers instead
         self.run_states = ["running", "waiting_input"]
         self.open_question = True  # False: waiting on the web page with no card the API can answer
         self.requests: list[tuple[str, str, dict]] = []
@@ -211,6 +212,9 @@ class FakePlatform:
         if path == "/api/v2/me" and method == "DELETE":
             self.revoked = True
             return self.envelope({"credential_id": "cred_0123456789abcdef", "revoked": True})
+        if path == "/api/v2/me" and self.me_error:
+            status, type_, code, extra = self.me_error
+            return self.fail(status, type_, code, **extra)
         if path == "/api/v2/me":
             return self.envelope({"credential_id": "cred_0123456789abcdef", "client_name": "unfoldx-cli test",
                                   "scopes": ["capabilities:read", "runs:read"],

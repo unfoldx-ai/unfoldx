@@ -414,6 +414,75 @@ def test_installed_login_error_fields_relayed(cli, sandbox, tmp_path, platform, 
     assert not platform.requests
 
 
+def _real_installed_cli(tmp_path):
+    """The real CLI from this checkout on PATH, holding a file credential, logging each subcommand."""
+    source = Path(setup.__file__).resolve().parents[1]
+    tool = tmp_path / "bin/unfoldx"
+    tool.write_text(f"""#!/bin/sh
+if [ "$1" = "--version" ]; then echo unfoldx {__version__}; exit 0; fi
+echo "$1" >> "$HOME/calls"
+PYTHONPATH={shlex.quote(str(source))} exec {shlex.quote(sys.executable)} -m unfoldx_cli "$@"
+""")
+    tool.chmod(0o755)
+    store = tmp_path / "config/credentials.json"
+    store.parent.mkdir(exist_ok=True)
+    return tmp_path / "calls", store
+
+
+@pytest.mark.parametrize("me_error, exit_code, error", [
+    ((403, "auth_failed", "insufficient_scope", {}), 3, {"code": "insufficient_scope"}),
+    ((429, "rate_limited", "rate_limited", {"retryable": True, "retry_after_sec": 42, "details": {"limit": 1}}),
+     4, {"code": "rate_limited", "retry_after_sec": 42, "details": {"limit": 1}}),
+])
+def test_installed_whoami_error_never_starts_device_login(cli, sandbox, tmp_path, platform, me_error, exit_code, error):
+    from fake_platform import TOKEN
+    calls, store = _real_installed_cli(tmp_path)
+    store.write_text(json.dumps({"tokens": {platform.base + "/api": TOKEN}}))
+    platform.me_error = me_error
+    code, out, _ = cli("setup")
+    assert code == exit_code
+    assert {key: out["error"][key] for key in error} == error
+    assert calls.read_text().splitlines() == ["whoami"]
+    assert [path for _, path, _ in platform.requests] == ["/api/v2/me"]
+    sandbox.assert_not_called()
+
+
+def test_installed_whoami_rejected_credential_logs_in_again(cli, sandbox, tmp_path, platform):
+    calls, store = _real_installed_cli(tmp_path)
+    store.write_text(json.dumps({"tokens": {platform.base + "/api": "expired"}}))
+    code, out, _ = cli("setup")
+    assert code == 0 and out["data"]["authorization"] == {"logged_in": True, "reused": False}
+    assert calls.read_text().splitlines() == ["whoami", "login"]
+    assert ("POST", "/api/v2/auth/device") in [(m, path) for m, path, _ in platform.requests]
+
+
+@pytest.mark.parametrize("reply, exit_code, error_code", [
+    (None, 8, "installed_whoami_timeout"),
+    ('{"ok":false,"error":{"type":"timeout","code":"request_timeout","message":"Request timed out."}}',
+     8, "request_timeout"),
+    ("not json", 6, "installed_whoami_failed"),
+])
+def test_installed_whoami_failure_is_reported(cli, sandbox, tmp_path, platform, monkeypatch, reply, exit_code, error_code):
+    if reply is None:
+        monkeypatch.setattr(setup, "_PROBE_GRACE_SEC", 0)
+        sleep = shutil.which("sleep", path=os.defpath)  # the sandbox PATH holds only uv
+        tool = tmp_path / "bin/unfoldx"
+        tool.write_text(f"""#!/bin/sh
+if [ "$1" = "--version" ]; then echo unfoldx {__version__}; exit 0; fi
+echo "$1" >> "$HOME/calls"
+exec {sleep} 30
+""")
+        tool.chmod(0o755)
+        calls = tmp_path / "calls"
+    else:
+        calls = _installed_shim(tmp_path, {"whoami": reply})
+    code, out, _ = cli("setup", "--timeout", "1")
+    assert code == exit_code and out["error"]["code"] == error_code, out
+    assert calls.read_text().splitlines() == ["whoami"]
+    assert not platform.requests
+    sandbox.assert_not_called()
+
+
 @pytest.mark.parametrize("version, mismatch", [("0.11.4", True), (__version__, False)])
 def test_uv_failure_hint_only_for_old_cli(cli, sandbox, tmp_path, version, mismatch):
     bin_dir = tmp_path / "bin"
