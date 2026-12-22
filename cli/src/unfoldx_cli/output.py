@@ -62,6 +62,15 @@ def _credits(data: dict) -> list[str]:
 
 def _human(data: dict) -> list[str]:
     """Human output is a view of the same data; never invent answers or infer permission."""
+    if 'dry_run' in data and 'skills' in data and 'hosts' in data:
+        status = data["cli_status"]
+        lines = [f"{status}: {data['cli']}", "Detected: " + (", ".join(data["hosts"]) or "no supported hosts")]
+        lines.extend(f"  {row['action']}: {row['path']}" for row in data["skills"])
+        if data["authorization"].get("logged_in"):
+            lines.append("Authorized. Start a new agent session to use the UnfoldX skill.")
+        if data.get("upgrade_hint"):
+            lines.append(data["upgrade_hint"])
+        return lines
     if 'auto_approve_limit' in data:
         return _credits(data)
     if 'job_id' in data:

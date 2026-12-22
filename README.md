@@ -26,7 +26,25 @@ Thin clients and the open API contract for **[小开物 (UnfoldX)](https://www.x
 
 ## Quick Start
 
-### 1. Install the CLI (PyPI: `unfoldx`)
+### 一行命令 MCP / CLI 接 9 大 AI · One-line setup (0.11.5+)
+
+With [uv](https://docs.astral.sh/uv/) on PATH, run this in a terminal (including PowerShell):
+
+```sh
+uvx unfoldx@latest setup
+```
+
+在浏览器中核对并批准设备码，然后新开宿主会话，就可以让它「用小开物把这份 PDF 做成讲解视频」。
+如果浏览器没打开，请使用终端显示的链接和设备码。预览用 `uvx unfoldx@latest setup --dry-run`。
+
+- **CLI + Skill** — uvx runs the latest installer even if you have an older CLI. Setup reuses a current CLI or one supplied by `unfoldx-mcp`, upgrades older uv tools with their original extras, and installs a persistent CLI on fresh machines. No Node.js or shell script required. If the uv tool bin directory is outside PATH, use `uvx unfoldx whoami` to verify access.
+- **Detection** — setup checks for commands on PATH or user data directories. Codex, Gemini CLI, Qwen, Kimi Code and DeepSeek Harness can read the shared `~/.agents/skills/unfoldx/SKILL.md`, installed even with no hosts detected. Detected Claude Code, Cursor, WorkBuddy and OpenClaw also get a copy under `~/.claude`, `~/.cursor`, `~/.workbuddy` and `~/.openclaw` respectively, in `skills/unfoldx/SKILL.md`. DeepSeek Harness also honors `DSH_AGENTS_HOME`. If a GUI app has no directory yet, launch it once and rerun setup.
+- **Safe reruns** — setup skips unchanged skills, saves modified or unrecognized files beside them as `SKILL.md.<unique>.bak` before atomic replacement, and leaves other files and MCP settings alone. It prints a restore command for each backup. Device approval is skipped without a TTY or in CI (set `UNFOLDX_TOKEN`). Use `--no-login` to skip authentication entirely. If interrupted, rerun to finish. Dry-run previews paths without installing tools, writing skills or contacting the API (uvx itself may download/cache the installer). If every skill destination is skipped, setup exits 6 (`no_skill_target`). If the installed `unfoldx` is not on PATH, run `uv tool update-shell`; if an older copy earlier on PATH shadows it, setup prints both paths so you can reorder PATH. When an older CLI is kept, the last line shows the upgrade command; if its version cannot be read, setup says so instead of suggesting an upgrade. Setup requests a new device code only when no credential is stored or the stored one is rejected. Missing scopes, rate limits and timeouts exit with their own code (3, 4, 8) and keep `retry_after_sec` and `details`.
+- **Optional MCP** — the one-liner connects agents through the CLI skill. For native MCP tools, follow the separate registration instructions below.
+
+### Manual alternatives
+
+#### Install only the CLI (PyPI: `unfoldx`)
 
 ```bash
 pip install -U unfoldx   # or: uv tool install unfoldx
@@ -39,11 +57,10 @@ unfoldx runs wait <run_id> --json
 unfoldx artifacts download <run_id>.video --out ./out --json
 ```
 
-### 2. Install the MCP Server (PyPI: `unfoldx-mcp`)
+#### Install the MCP Server (PyPI: `unfoldx-mcp`)
 
 ```bash
-uv tool install unfoldx-mcp --with-executables-from unfoldx --with keyring
-unfoldx login                          # login once; MCP reuses the CLI credential store
+uv tool install unfoldx-mcp            # after setup, reuse the installed CLI and its login
 claude mcp add unfoldx -- unfoldx-mcp  # Claude Code (or codex / gemini / qwen mcp add)
 ```
 
@@ -73,7 +90,7 @@ View [`unfoldx-mcp` on Glama](https://glama.ai/mcp/servers/unfoldx-ai/unfoldx) t
 - browse the server's tools and check its quality score
 - test the server online using [MCP Inspector](https://glama.ai/mcp/inspector)
 
-### 3. Install as an Agent Skill
+#### Install only the Agent Skill
 
 ```bash
 # Multi-host Agent Skills (Claude Code / Cursor / Codex / Antigravity)
