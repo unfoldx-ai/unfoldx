@@ -2,7 +2,7 @@
 
 <!-- mcp-name: io.github.unfoldx-ai/unfoldx -->
 
-A stdio MCP server that exposes the [小开物 (UnfoldX)](https://www.xiaokaiwu.com/?utm_source=mcp&utm_medium=referral&utm_campaign=pypi-unfoldx-mcp) public API (`unfoldx.v2`) as MCP tools.
+A stdio MCP server that exposes the [UnfoldX](https://unfoldx.ai/?utm_source=mcp&utm_medium=referral&utm_campaign=pypi-unfoldx-mcp) public API (`unfoldx.v2`) as MCP tools.
 It reuses the `unfoldx` CLI's API client and credential store. Log in once with the
 CLI (`unfoldx login`); the server reads that credential for the same API base on
 every call, so it picks up a new login without a restart. It never prints the token.
@@ -17,8 +17,10 @@ session after adding the server.
 ```bash
 uvx unfoldx@latest setup              # skip if the CLI is installed and logged in
 uv tool install unfoldx-mcp            # reuse the CLI login
-claude mcp add unfoldx -- unfoldx-mcp  # any MCP host that launches stdio servers
-codex mcp add unfoldx -- unfoldx-mcp   # Codex
+# any MCP host that launches stdio servers
+claude mcp add unfoldx -- unfoldx-mcp
+# Codex
+codex mcp add unfoldx -- unfoldx-mcp
 qwen mcp add -s user unfoldx unfoldx-mcp
 gemini mcp add -s user unfoldx unfoldx-mcp  # without -s user it writes the project's .gemini/settings.json
 ```

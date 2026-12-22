@@ -1,6 +1,6 @@
 # unfoldx
 
-Thin HTTPS client for the [小开物 (UnfoldX)](https://www.xiaokaiwu.com/?utm_source=mcp&utm_medium=referral&utm_campaign=pypi-unfoldx) public API (`unfoldx.v2`, contract shipped in the
+Thin HTTPS client for the [UnfoldX](https://unfoldx.ai/?utm_source=mcp&utm_medium=referral&utm_campaign=pypi-unfoldx) public API (`unfoldx.v2`, contract shipped in the
 package as `unfoldx_cli/openapi.json`). Stdlib-only; install the `keychain`
 extra to keep the token in the OS keychain instead of a 0600 file.
 
@@ -13,7 +13,7 @@ Alternatively, install only the CLI:
 ```bash
 pip install unfoldx
 unfoldx login                      # approve the code in the browser
-unfoldx runs submit --goal "讲清楚量子纠缠" --file notes.pdf --json
+unfoldx runs submit --goal "Explain quantum entanglement" --file notes.pdf --json
 unfoldx runs wait <run_id> --json  # until the film is ready or a question is open
 unfoldx runs answer <run_id> --route template --json   # within the approved budget
 unfoldx artifacts download <run_id>.video --out ./out --json
