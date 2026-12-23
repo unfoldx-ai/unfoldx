@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Entry links** — the English README, PyPI pages, MCP Registry entry and bundled skill now point to `unfoldx.ai`; the new `README.zh-CN.md` points to `xiaokaiwu.com`.
+
 ## 0.11.5 (unreleased)
 
 - **One-line setup** — `uvx unfoldx@latest setup` installs the CLI and bundled UnfoldX skill, detects nine AI hosts and opens the browser for device approval. Preview with `--dry-run`. Repeated runs reuse valid credentials, skip identical files and back up locally modified or unrecognized skills before replacement. A stored credential that lacks scopes or hits a rate limit reports that error instead of starting a new login.
