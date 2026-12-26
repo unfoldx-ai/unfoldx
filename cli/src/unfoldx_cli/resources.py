@@ -23,7 +23,13 @@ _LANGUAGE_MAP = {
 }
 
 
-def normalize_language(value: str) -> str:
+def normalize_language(value) -> str:
+    if not isinstance(value, str):
+        raise UnfoldxError(
+            "usage",
+            f"Unsupported language {value!r}; choose from English, en, Chinese, zh.",
+            code="invalid_arguments",
+        )
     normalized = _LANGUAGE_MAP.get(value.strip().lower())
     if normalized is None:
         raise UnfoldxError(
@@ -34,6 +40,74 @@ def normalize_language(value: str) -> str:
     return normalized
 
 
+_CANONICAL_PREFERENCES = {
+    "English": ("English", "en", "英文"),
+    "Chinese": ("Chinese", "zh", "中文"),
+}
+
+
+def _extract_language_enum(node) -> list[str] | None:
+    if isinstance(node, dict):
+        lang = node.get("language")
+        if (
+            isinstance(lang, dict)
+            and isinstance(lang.get("enum"), list)
+            and any(isinstance(item, str) and item.strip().lower() in _LANGUAGE_MAP for item in lang["enum"])
+        ):
+            return list(lang["enum"])
+        for val in node.values():
+            found = _extract_language_enum(val)
+            if found is not None:
+                return found
+    elif isinstance(node, list):
+        for item in node:
+            found = _extract_language_enum(item)
+            if found is not None:
+                return found
+    return None
+
+
+def encode_answer_language(value, raw_card: dict | None) -> str:
+    canonical = normalize_language(value)
+    raw_enum = _extract_language_enum(raw_card.get("answer_schema")) if isinstance(raw_card, dict) else None
+    if not raw_enum:
+        return canonical
+    for candidate in _CANONICAL_PREFERENCES[canonical]:
+        if candidate in raw_enum:
+            return candidate
+    allowed = _expand_language_enum(raw_enum)
+    raise UnfoldxError(
+        "usage",
+        f"Language {value!r} is not supported by this card; choose from {', '.join(allowed)}.",
+        code="invalid_arguments",
+    )
+
+
+def find_raw_question_card(client, run_id: str, question_id: str | None) -> dict | None:
+    try:
+        questions = client.get(f"/v2/runs/{quote(run_id)}/questions").get("questions") or []
+    except UnfoldxError:
+        return None
+    for card in questions:
+        if isinstance(card, dict) and (question_id is None or card.get("question_id") == question_id):
+            return card
+    return None
+
+
+def _expand_language_enum(raw_enum: list) -> list[str]:
+    allowed = {
+        _LANGUAGE_MAP[item.strip().lower()]
+        for item in raw_enum
+        if isinstance(item, str) and item.strip().lower() in _LANGUAGE_MAP
+    }
+    expanded: list[str] = []
+    if "English" in allowed:
+        expanded.extend(["English", "en"])
+    if "Chinese" in allowed:
+        expanded.extend(["Chinese", "zh"])
+    return expanded or list(raw_enum)
+
+
 def _normalize_schema_language(node):
     if isinstance(node, dict):
         updated = {}
@@ -42,9 +116,9 @@ def _normalize_schema_language(node):
                 key == "language"
                 and isinstance(val, dict)
                 and isinstance(val.get("enum"), list)
-                and any(item in ("中文", "英文", "Chinese", "English", "zh", "en") for item in val["enum"])
+                and any(isinstance(item, str) and item.strip().lower() in _LANGUAGE_MAP for item in val["enum"])
             ):
-                updated[key] = {**val, "enum": list(UNIFIED_LANGUAGE_ENUM)}
+                updated[key] = {**val, "enum": _expand_language_enum(val["enum"])}
             else:
                 updated[key] = _normalize_schema_language(val)
         return updated
@@ -53,24 +127,71 @@ def _normalize_schema_language(node):
     return node
 
 
+def _normalize_question_card(card):
+    if not isinstance(card, dict):
+        return card
+    updated = dict(card)
+    if isinstance(updated.get("answer_schema"), dict):
+        updated["answer_schema"] = _normalize_schema_language(updated["answer_schema"])
+    if isinstance(updated.get("answer_examples"), list):
+        examples = []
+        for ex in updated["answer_examples"]:
+            if isinstance(ex, dict) and isinstance(ex.get("language"), str) and ex["language"].strip().lower() in _LANGUAGE_MAP:
+                examples.append({**ex, "language": _LANGUAGE_MAP[ex["language"].strip().lower()]})
+            else:
+                examples.append(ex)
+        updated["answer_examples"] = examples
+    return updated
+
+
 def normalize_question_payload(data):
     if not isinstance(data, dict):
         return data
     out = dict(data)
     if isinstance(out.get("question"), dict):
-        q = dict(out["question"])
-        if isinstance(q.get("answer_schema"), dict):
-            q["answer_schema"] = _normalize_schema_language(q["answer_schema"])
-        out["question"] = q
+        out["question"] = _normalize_question_card(out["question"])
     if isinstance(out.get("questions"), list):
-        qs = []
-        for item in out["questions"]:
-            if isinstance(item, dict) and isinstance(item.get("answer_schema"), dict):
-                qs.append({**item, "answer_schema": _normalize_schema_language(item["answer_schema"])})
-            else:
-                qs.append(item)
-        out["questions"] = qs
+        out["questions"] = [_normalize_question_card(item) for item in out["questions"]]
+    if isinstance(out.get("run"), dict):
+        out["run"] = normalize_question_payload(out["run"])
     return out
+
+
+def _validate_value(field: str, value, spec: dict) -> None:
+    if "$ref" in spec:
+        ref_name = spec["$ref"].rsplit("/", 1)[1]
+        spec = DOCUMENT["components"]["schemas"].get(ref_name, spec)
+    typ = spec.get("type")
+    if typ == "string" and not isinstance(value, str):
+        raise UnfoldxError("usage", f"Field {field!r} must be a string.", code="invalid_arguments")
+    if typ == "integer" and (not isinstance(value, int) or isinstance(value, bool)):
+        raise UnfoldxError("usage", f"Field {field!r} must be an integer.", code="invalid_arguments")
+    if typ == "number" and (not isinstance(value, (int, float)) or isinstance(value, bool)):
+        raise UnfoldxError("usage", f"Field {field!r} must be a number.", code="invalid_arguments")
+    if typ == "boolean" and not isinstance(value, bool):
+        raise UnfoldxError("usage", f"Field {field!r} must be a boolean.", code="invalid_arguments")
+    if typ == "array":
+        if not isinstance(value, list):
+            raise UnfoldxError("usage", f"Field {field!r} must be an array.", code="invalid_arguments")
+        item_spec = spec.get("items")
+        if isinstance(item_spec, dict):
+            for idx, item in enumerate(value):
+                _validate_value(f"{field}[{idx}]", item, item_spec)
+    if typ == "object":
+        if not isinstance(value, dict):
+            raise UnfoldxError("usage", f"Field {field!r} must be an object.", code="invalid_arguments")
+        if isinstance(spec.get("properties"), dict):
+            _validate_schema_values(spec, value)
+    if "enum" in spec and value not in spec["enum"]:
+        allowed = ", ".join(str(x) for x in spec["enum"])
+        raise UnfoldxError("usage", f"Invalid {field!r}: {value!r} (choose from {allowed}).", code="invalid_arguments")
+
+
+def _validate_schema_values(schema: dict, values: dict) -> None:
+    props = schema.get("properties") or {}
+    for field, spec in props.items():
+        if field in values and values[field] is not None and isinstance(spec, dict):
+            _validate_value(field, values[field], spec)
 
 
 def _resolved(parameter):
@@ -189,19 +310,7 @@ def invoke(client, name, values):
     query = {}
     body = {}
     values = dict(values)
-    if name in ("submitRun", "catalog_voices") and isinstance(values.get("language"), str):
-        values["language"] = normalize_language(values["language"])
-    if name == "answerRun" and isinstance(values.get("answer"), dict) and isinstance(values["answer"].get("language"), str):
-        values["answer"] = {**values["answer"], "language": normalize_language(values["answer"]["language"])}
-    if (
-        name in ("schedules_create", "schedules_update")
-        and isinstance(values.get("deliverable"), dict)
-        and isinstance(values["deliverable"].get("language"), str)
-    ):
-        values["deliverable"] = {
-            **values["deliverable"],
-            "language": normalize_language(values["deliverable"]["language"]),
-        }
+    schema = input_schema(op)
     if (
         request_schema(op).get("properties", {}).get("confirm")
         and values.get("confirm") is not True
@@ -211,9 +320,28 @@ def invoke(client, name, values):
             "Explicit confirmation required: --yes / confirm=true",
             code="confirmation_required",
         )
-    missing = [k for k in input_schema(op)["required"] if values.get(k) is None]
+    missing = [k for k in schema["required"] if values.get(k) is None]
     if missing:
         raise UnfoldxError("usage", "Missing: " + ", ".join(missing), code="invalid_arguments")
+    _validate_schema_values(schema, values)
+    if name in ("submitRun", "catalog_voices") and values.get("language") is not None:
+        values["language"] = normalize_language(values["language"])
+    if name == "answerRun" and isinstance(values.get("answer"), dict) and values["answer"].get("language") is not None:
+        normalize_language(values["answer"]["language"])
+        raw_card = find_raw_question_card(client, values["run_id"], values.get("question_id"))
+        values["answer"] = {
+            **values["answer"],
+            "language": encode_answer_language(values["answer"]["language"], raw_card),
+        }
+    if (
+        name in ("schedules_create", "schedules_update")
+        and isinstance(values.get("deliverable"), dict)
+        and values["deliverable"].get("language") is not None
+    ):
+        values["deliverable"] = {
+            **values["deliverable"],
+            "language": normalize_language(values["deliverable"]["language"]),
+        }
     for p in parameters(op):
         key = "command_id" if p["in"] == "header" else p["name"]
         value = values.pop(key, None)
@@ -227,12 +355,11 @@ def invoke(client, name, values):
             header[p["name"]] = value
     body = {k: v for k, v in values.items() if v is not None}
     if method == "GET":
-        response = client.get(path, **query)
-        return normalize_question_payload(response) if name in ("getRun", "getRunQuestions") else response
+        return normalize_question_payload(client.get(path, **query))
     try:
-        response = client.request(
+        response = normalize_question_payload(client.request(
             method, path, body=body, retries=2 if op.get("x-idempotent") else 0, headers=header
-        )
+        ))
         key = header.get("Idempotency-Key")
         return {"command_id": key, **response} if key and isinstance(response, dict) else response
     except UnfoldxError as exc:

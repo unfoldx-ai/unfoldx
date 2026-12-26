@@ -5,10 +5,17 @@ description: Prepare and hand off a finished UnfoldX film to the user's browser 
 
 # publish-with-extension
 
-The UnfoldX CLI (`unfoldx publish`) and MCP (`unfoldx_publish`, enabled with `--toolsets publish` or `--toolsets all`)
-prepare a publish intent and return a one-time `handoff_url`. The UnfoldX browser extension claims that link in the
-user's own browser, uploads the video and optional cover, fills the creator form, and reads back each field. The user
-keeps final review and clicks **Publish** (where a platform supports private publish, the extension may offer that).
+The UnfoldX CLI (`unfoldx publish`) and MCP (`unfoldx_publish`) prepare a publish intent and return a one-time
+`handoff_url`. The UnfoldX browser extension claims that link in the user's own browser, uploads the video and optional
+cover, fills the creator form, and reads back each field. The user keeps final review and clicks **Publish** (where a
+platform supports private publish, the extension may offer that).
+
+- **Minimal MCP toolset**: `--toolsets publish` exposes only `unfoldx_publish` (`prepare`, `status`, `cancel`), which
+  is enough when you already have `run_id` (and optional `cover_id`) and only need to prepare, check, or cancel a
+  publish handoff.
+- **Full workflow MCP toolsets**: to run all steps below (`unfoldx_run_get`, cover generation with
+  `unfoldx_covers_write`, `unfoldx_publish`, and reading `unfoldx_works` publications), start the MCP server with
+  `--toolsets core,publish,works,covers` (or `--toolsets all`).
 
 ## Supported platforms
 

@@ -13,7 +13,6 @@ import sys
 
 from .config import config_dir
 from .errors import UnfoldxError
-from .redact import redact_text
 
 _KEYRING_SERVICE = "unfoldx"
 
@@ -70,7 +69,7 @@ def load_token(api_base: str) -> str | None:
             if stored:
                 return stored
         except Exception as exc:  # noqa: BLE001 - degrade to file, but say so
-            print(f"warning: keychain read failed ({redact_text(str(exc))}); trying local credential store", file=sys.stderr)
+            print(f"warning: keychain read failed ({type(exc).__name__}); trying local credential store", file=sys.stderr)
     token = (_read_file().get("tokens") or {}).get(api_base)
     return token if isinstance(token, str) and token else None
 
@@ -83,7 +82,7 @@ def save_token(api_base: str, token: str) -> str:
             keyring.set_password(_KEYRING_SERVICE, api_base, token)
             return "OS keychain"
         except Exception as exc:  # noqa: BLE001 - degrade to file, but say so
-            print(f"warning: keychain write failed ({redact_text(str(exc))}); using local credential store", file=sys.stderr)
+            print(f"warning: keychain write failed ({type(exc).__name__}); using local credential store", file=sys.stderr)
     data = _read_file()
     data["tokens"] = {**(data.get("tokens") or {}), api_base: token}
     _write_file(data)

@@ -532,14 +532,19 @@ def test_mcp_language_enum_unified_for_submit_questions_and_answer(platform, mon
     lang_enum = qs.structured_content["data"]["questions"][0]["answer_schema"]["properties"]["language"]["enum"]
     assert set(["English", "en", "Chinese", "zh"]) <= set(lang_enum)
 
-    for i, (raw, expected) in enumerate((("English", "English"), ("en", "English"), ("Chinese", "Chinese"), ("zh", "Chinese"))):
+    for i, (raw, expected_submit, expected_answer) in enumerate((
+        ("English", "English", "英文"),
+        ("en", "English", "英文"),
+        ("Chinese", "Chinese", "中文"),
+        ("zh", "Chinese", "中文"),
+    )):
         submitted = _call("unfoldx_run_submit", {
             "command_id": f"cmd-lang-unified-{i:02d}",
             "goal": "Explain compounding",
             "language": raw,
         })
         assert submitted.is_error is False, (raw, submitted.structured_content)
-        assert platform.commands[f"cmd-lang-unified-{i:02d}"]["language"] == expected
+        assert platform.commands[f"cmd-lang-unified-{i:02d}"]["language"] == expected_submit
 
         answered = _call("unfoldx_run_answer", {
             "run_id": RUN,
@@ -553,7 +558,7 @@ def test_mcp_language_enum_unified_for_submit_questions_and_answer(platform, mon
             },
         })
         assert answered.is_error is False, (raw, answered.structured_content)
-        assert platform.answers[-1]["answer"]["language"] == expected
+        assert platform.answers[-1]["answer"]["language"] == expected_answer
 
 
 def test_mcp_instructions_and_openapi_have_no_hardcoded_chinese_and_support_x_and_youtube(platform):
@@ -591,9 +596,60 @@ def test_publish_skill_aligns_with_unfoldx_publish_and_global_platforms():
     skill = (UNFOLDX / "skills" / "publish-with-extension" / "SKILL.md").read_text(encoding="utf-8")
     assert "unfoldx_publish" in skill
     assert "unfoldx publish prepare" in skill
+    assert "core,publish,works,covers" in skill
     assert "does not exist" not in skill
     assert "cannot publish" not in skill.lower()
     assert "youtube" in skill.lower() and "16:9" in skill
     assert "`x`" in skill.lower() or "twitter" in skill.lower()
     assert not re.search(r"[\u4e00-\u9fff]", skill)
+
+
+def test_mcp_answer_strict_legacy_and_new_cards_and_consistent_question_surfaces(platform):
+    _logged_in(platform)
+    platform.strict_question_language = True
+    platform.run_includes_question = True
+
+    platform.question_language_enum = ["中文", "英文"]
+    direct = _call("unfoldx_run_answer", {
+        "run_id": RUN,
+        "question_id": "q-route",
+        "answer": {
+            "action": "choose_route",
+            "route": "template",
+            "quote_ref": "qr-template",
+            "execution_mode": "autonomous",
+            "language": "English",
+        },
+    })
+    assert direct.is_error is False, direct.structured_content
+    assert platform.answers[-1]["answer"]["language"] == "英文"
+    run_q = direct.structured_content["data"]["run"]["question"]
+    assert run_q["answer_schema"]["properties"]["language"]["enum"] == ["English", "en", "Chinese", "zh"]
+    assert run_q["answer_examples"][0]["language"] == "Chinese"
+
+    submitted = _call("unfoldx_run_submit", {"command_id": "cmd-run-q-01", "goal": "Explain physics"})
+    assert submitted.is_error is False, submitted.structured_content
+    sub_q = submitted.structured_content["data"]["run"]["question"]
+    assert sub_q["answer_schema"]["properties"]["language"]["enum"] == ["English", "en", "Chinese", "zh"]
+    assert sub_q["answer_examples"][0]["language"] == "Chinese"
+
+    platform.question_language_enum = ["English", "Chinese"]
+    new_ans = _call("unfoldx_run_answer", {
+        "run_id": RUN,
+        "question_id": "q-route",
+        "answer": {
+            "action": "choose_route",
+            "route": "template",
+            "quote_ref": "qr-template",
+            "execution_mode": "autonomous",
+            "language": "中文",
+        },
+    })
+    assert new_ans.is_error is False, new_ans.structured_content
+    assert platform.answers[-1]["answer"]["language"] == "Chinese"
+
+    platform.question_language_enum = ["中文"]
+    single_q = _call("unfoldx_run_get", {"method": "questions", "run_id": RUN})
+    assert single_q.structured_content["data"]["questions"][0]["answer_schema"]["properties"]["language"]["enum"] == ["Chinese", "zh"]
+
 

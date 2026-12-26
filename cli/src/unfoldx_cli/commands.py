@@ -19,7 +19,7 @@ from .credentials import forget_token, load_token, save_token
 from .errors import EXIT_ENV, EXIT_OK, EXIT_USAGE, UnfoldxError
 from .links import SITE_HOSTS, CLI_CAMPAIGN, MEDIUM, SOURCE, site_link, with_utm
 from .output import Emitter
-from .resources import normalize_language, normalize_question_payload
+from .resources import encode_answer_language, find_raw_question_card, normalize_language, normalize_question_payload
 
 _STOP_STATES = {"completed", "failed", "cancelled", "waiting_input"}
 
@@ -158,7 +158,7 @@ def cmd_runs_wait(args, client: ApiClient, emit: Emitter, settings: Settings) ->
                      "result": client.get(f"/v2/runs/{run}/result")})
         return EXIT_OK
     if state == "waiting_input":
-        status = client.get(f"/v2/runs/{run}")
+        status = normalize_question_payload(client.get(f"/v2/runs/{run}"))
         if status.get("question") is None:
             web_url = site_link(status.get("web_url"), CLI_CAMPAIGN)
             raise UnfoldxError("needs_input",
@@ -194,10 +194,22 @@ def _submit_request(args) -> dict:
         if not isinstance(request, dict) or set(request) - set(flags):
             raise UnfoldxError("usage", f"--input-json takes an object with {', '.join(flags)}.",
                                code="bad_input_json")
-    if not request.get("goal"):
+    if not request.get("goal") or not isinstance(request.get("goal"), str):
         raise UnfoldxError("usage", "Say what the video should do with --goal.", code="missing_goal")
-    if isinstance(request.get("language"), str):
+    if "language" in request and request["language"] is not None:
         request["language"] = normalize_language(request["language"])
+    if "orientation" in request and request["orientation"] is not None:
+        if request["orientation"] not in ("horizontal", "vertical"):
+            raise UnfoldxError("usage", "Invalid 'orientation': choose from horizontal, vertical.", code="invalid_arguments")
+    if "auto_approve" in request and request["auto_approve"] is not None and not isinstance(request["auto_approve"], bool):
+        raise UnfoldxError("usage", "Field 'auto_approve' must be a boolean.", code="invalid_arguments")
+    for list_field in ("urls", "material_ids", "files"):
+        if list_field in request and request[list_field] is not None:
+            if not isinstance(request[list_field], list) or not all(isinstance(x, str) for x in request[list_field]):
+                raise UnfoldxError("usage", f"Field {list_field!r} must be an array of strings.", code="invalid_arguments")
+    for str_field in ("workspace_id", "scene_choice", "style_choice"):
+        if str_field in request and request[str_field] is not None and not isinstance(request[str_field], str):
+            raise UnfoldxError("usage", f"Field {str_field!r} must be a string.", code="invalid_arguments")
     return request
 
 
@@ -251,7 +263,7 @@ def cmd_runs_submit(args, client: ApiClient, emit: Emitter) -> int:
     body = {**request, "material_ids": [*(request.get("material_ids") or []), *entry.get("uploaded", [])]}
     if not body["material_ids"]:
         body.pop("material_ids")
-    accepted = client.post("/v2/runs", body, headers={"Idempotency-Key": entry["command_id"]})
+    accepted = normalize_question_payload(client.post("/v2/runs", body, headers={"Idempotency-Key": entry["command_id"]}))
     if accepted.get("idempotent_replay"):
         emit.note(f"This request already started {accepted['run']['run_id']}; showing that run. "
                   "Add --new to start another.")
@@ -277,8 +289,9 @@ def _route_answer(args, client: ApiClient, emit: Emitter) -> tuple[str, dict]:
                            code="unknown_route")
     answer = {"action": "choose_route", "route": args.route, "quote_ref": quotes[args.route]["quote_ref"],
               "execution_mode": args.mode}
+    encoded_lang = encode_answer_language(args.language, card) if args.language else None
     for key, value in (("style_id", args.style), ("orientation", args.orientation),
-                       ("language", normalize_language(args.language) if args.language else None), ("note", args.note)):
+                       ("language", encoded_lang), ("note", args.note)):
         if value:
             answer[key] = value
     angles = card["route_choice"].get("angles") or []
@@ -302,18 +315,25 @@ def cmd_runs_answer(args, client: ApiClient, emit: Emitter) -> int:
             answer = json.loads(args.answer_json) if args.answer_json is not None else args.answer
         except ValueError as exc:
             raise UnfoldxError("usage", f"--answer-json is not JSON: {exc}", code="bad_answer_json") from None
-        if isinstance(answer, dict) and isinstance(answer.get("language"), str):
-            answer = {**answer, "language": normalize_language(answer["language"])}
+        if isinstance(answer, dict):
+            if "orientation" in answer and answer["orientation"] is not None:
+                if answer["orientation"] not in ("horizontal", "vertical"):
+                    raise UnfoldxError("usage", "Invalid 'orientation': choose from horizontal, vertical.",
+                                       code="invalid_arguments")
+            if "language" in answer and answer["language"] is not None:
+                normalize_language(answer["language"])
+                raw_card = find_raw_question_card(client, args.run_id, question_id)
+                answer = {**answer, "language": encode_answer_language(answer["language"], raw_card)}
     else:
         raise UnfoldxError("usage", "Answer with --route ROUTE, or --question ID with --answer/--answer-json.",
                            code="missing_answer")
-    emit.result(client.post(f"/v2/runs/{quote(args.run_id)}/answers",
-                            {"question_id": question_id, "answer": answer}))
+    emit.result(normalize_question_payload(client.post(f"/v2/runs/{quote(args.run_id)}/answers",
+                                                       {"question_id": question_id, "answer": answer})))
     return EXIT_OK
 
 
 def cmd_runs_cancel(args, client: ApiClient, emit: Emitter) -> int:
-    emit.result(client.post(f"/v2/runs/{quote(args.run_id)}/cancel"))
+    emit.result(normalize_question_payload(client.post(f"/v2/runs/{quote(args.run_id)}/cancel")))
     return EXIT_OK
 
 
