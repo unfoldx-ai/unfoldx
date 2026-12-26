@@ -389,7 +389,7 @@ def test_tty_review_shows_narration_price_and_executable_next_step(capsys):
 
 def test_tty_submit_shows_the_page_where_the_user_can_watch_the_run(capsys):
     from unfoldx_cli.output import Emitter
-    Emitter(False).result({'run':{'run_id':RUN,'workspace_id':'ws_abc123','web_url':'https://unfoldx.ai/chat/ws_abc123',
+    Emitter(False, lang="zh").result({'run':{'run_id':RUN,'workspace_id':'ws_abc123','web_url':'https://unfoldx.ai/chat/ws_abc123',
                                   'state':'queued','question':None,'settlement_status':'pending'},'idempotent_replay':False})
     assert '网页: https://unfoldx.ai/chat/ws_abc123?utm_source=mcp&utm_medium=app&utm_campaign=unfoldx-cli' in capsys.readouterr().out
 
@@ -455,7 +455,7 @@ def test_a_download_that_drops_midway_resumes_where_it_stopped(cli, platform, tm
 
 def test_completed_without_video_shows_the_reply_instead_of_claiming_delivery(capsys):
     from unfoldx_cli.output import Emitter
-    Emitter(False).result({'run_id': RUN, 'state': 'completed', 'result': {
+    Emitter(False, lang="zh").result({'run_id': RUN, 'state': 'completed', 'result': {
         'ready': False, 'artifacts': [], 'message': '本轮成本上限已到，尚未交付。'}})
     text=capsys.readouterr().out
     assert '本轮成本上限已到，尚未交付。' in text and '未交付新视频' in text
@@ -536,7 +536,7 @@ def test_credits_says_what_the_key_can_still_approve_today(cli, platform):
 
 def test_tty_credits_explains_a_zero_budget_without_claiming_the_account_cannot_spend(capsys):
     from unfoldx_cli.output import Emitter
-    Emitter(False).result({'wallet': {'available': 5000, 'held': 0}, 'auto_approve_limit': 0,
+    Emitter(False, lang="zh").result({'wallet': {'available': 5000, 'held': 0}, 'auto_approve_limit': 0,
                            'credential': {'credential_id': 'cred_x', 'route_credit_cap': 0, 'daily_credit_cap': 0,
                                           'approved_last_24h': 0, 'daily_remaining': 0, 'window': 'rolling_24h',
                                           'next_release_at': None}})
@@ -605,3 +605,91 @@ def test_works_publications_reads_the_links(cli, platform):
     code, out, err = cli("works", "publications", RUN)
     assert code == 0, (out, err)
     assert out["data"] == {"run_id": RUN, "publications": []}
+
+
+def test_language_enum_unified_across_submit_and_answer(cli, platform):
+    _login(cli)
+    for raw, expected in (("English", "English"), ("en", "English"), ("Chinese", "Chinese"), ("zh", "Chinese")):
+        code, out, err = cli("runs", "submit", "--goal", f"topic {raw}", "--language", raw, "--new")
+        assert code == 0, (raw, out, err)
+        assert platform.commands[out["data"]["command_id"]]["language"] == expected
+
+        code, out, err = cli("runs", "answer", RUN, "--route", "template", "--language", raw)
+        assert code == 0, (raw, out, err)
+        assert platform.answers[-1]["answer"]["language"] == expected
+
+
+def test_tty_output_english_default_and_chinese_locale(capsys, monkeypatch):
+    import re
+    from unfoldx_cli.main import build_parser
+    from unfoldx_cli.output import Emitter
+
+    assert "小开物" not in build_parser().description
+    monkeypatch.delenv("UNFOLDX_LANG", raising=False)
+    monkeypatch.setenv("LC_ALL", "en_US.UTF-8")
+    monkeypatch.setenv("LANG", "en_US.UTF-8")
+
+    en_emitter = Emitter(False)
+    en_emitter.result({"wallet": {"available": 5000, "held": 100}, "auto_approve_limit": 0,
+                       "credential": {"credential_id": "cred_x", "route_credit_cap": 0, "daily_credit_cap": 0,
+                                      "approved_last_24h": 0, "daily_remaining": 0, "window": "rolling_24h",
+                                      "next_release_at": "2026-12-27T00:00:00Z"}})
+    en_emitter.result({"run": {"run_id": RUN, "workspace_id": "ws_1", "web_url": "https://unfoldx.ai/chat/ws_1",
+                               "state": "queued"}, "command_id": "cmd_1"})
+    en_emitter.result({"run_id": RUN, "state": "completed", "result": {
+        "ready": False, "artifacts": [], "message": "Budget cap reached."}})
+    en_emitter.result({"job_id": "job_1", "billing": {"status": "held", "credits": 50},
+                       "duration": {"duration_seconds": 62, "target_duration_seconds": 60, "delta_ratio": 0.033}})
+    en_emitter.result({"workspaces": [{"workspace_id": "ws_1", "title": "", "runs": 2}],
+                       "next_cursor": "c2", "query": {"q": "demo"}})
+    en_emitter.result({"run_id": RUN, "state": "waiting_input", "question": {
+        "question_id": "q-1", "answerable": True, "text": "",
+        "route_choice": {"quotes": [{"route": "template", "low": 80, "high": 120, "hold": 120}]},
+        "answer_examples": ["continue"]}})
+    en_text = capsys.readouterr().out
+    assert not re.search(r"[\u4e00-\u9fff]", en_text), en_text
+    assert "auto-approve 0 credits" in en_text.lower()
+    assert "Web: https://unfoldx.ai/chat/ws_1" in en_text
+    assert "without delivering a new video" in en_text
+
+    monkeypatch.setenv("UNFOLDX_LANG", "zh_CN.UTF-8")
+    Emitter(False).result({"wallet": {"available": 5000, "held": 0}, "auto_approve_limit": 0,
+                           "credential": {"credential_id": "cred_x", "route_credit_cap": 0, "daily_credit_cap": 0,
+                                          "approved_last_24h": 0, "daily_remaining": 0, "window": "rolling_24h",
+                                          "next_release_at": None}})
+    zh_text = capsys.readouterr().out
+    assert "能自动确认 0 积分" in zh_text
+
+
+def test_publish_prepare_accepts_x_and_youtube_cover_and_rejects_unknown_platform(cli, platform):
+    _login(cli)
+    for plat, extra in (("x", ()), ("youtube", ("--cover-id", "cov_16x9"))):
+        code, out, err = cli("publish", "prepare", "--run-id", RUN, "--platform", plat,
+                             "--title", "Standard 16:9 Explainer", *extra)
+        assert code == 0, (plat, out, err)
+        assert out["data"]["platform"] == plat
+
+    code, out, _ = cli("publish", "prepare", "--run-id", RUN, "--platform", "unknown_site", "--title", "Bad")
+    assert code == 2 and out["error"]["code"] == "invalid_arguments"
+
+
+def test_security_never_prints_credentials_json_or_token_plaintext(cli, platform, tmp_path, monkeypatch):
+    out, err = _login(cli)
+    combined = json.dumps(out) + err
+    assert "credentials.json" not in combined and TOKEN not in combined
+
+    code, doc_out, doc_err = cli("doctor")
+    assert code == 0
+    assert "credentials.json" not in json.dumps(doc_out) + doc_err
+    assert TOKEN not in json.dumps(doc_out) + doc_err
+
+    (tmp_path / "config" / "credentials.json").write_text("{")
+    code, err_out, err_stderr = cli("whoami")
+    assert code == 6 and err_out["error"]["code"] == "invalid_credential_store"
+    assert "credentials.json" not in json.dumps(err_out) + err_stderr
+
+    from unfoldx_cli.redact import redact_text
+    custom_secret = "custom-non-ufx-secret-token-987654"
+    monkeypatch.setenv("UNFOLDX_TOKEN", custom_secret)
+    assert custom_secret not in redact_text(f"leaked {custom_secret} here")
+

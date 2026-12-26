@@ -68,19 +68,22 @@ Add domains with `--toolsets core,works,…`, or `--toolsets all`:
 
 | Toolset | Tools |
 | --- | --- |
-| `works` | `unfoldx_works` (`method`: list, get, exports), `unfoldx_work_import` |
+| `works` | `unfoldx_works` (`method`: list, get, exports, publications), `unfoldx_work_import` |
 | `shares` | `unfoldx_share_get`, `unfoldx_share_write` (`method`: create, revoke) |
 | `covers` | `unfoldx_covers_get`, `unfoldx_covers_write` (`method`: generate, select) |
 | `speech` | `unfoldx_speech_get`, `unfoldx_speech_preview` |
 | `settings` | `unfoldx_settings_get`, `unfoldx_settings_update` (`method`: preferences, pronunciations) |
 | `brands` | `unfoldx_brands_get`, `unfoldx_brand_write` (`method`: create, update, asset_create, asset_update) |
+| `topics` | `unfoldx_topics` (`method`: list, subscribe, unsubscribe) |
+| `schedules` | `unfoldx_schedules` (`method`: list, create, get, update, delete, runs) |
+| `publish` | `unfoldx_publish` (`method`: prepare, status, cancel) — browser-extension handoff for `youtube` (16:9 standard video or 9:16 Shorts), `tiktok`, `instagram`, `x`, `douyin`, `xiaohongshu`, `bilibili`, `channels` |
 
 0.8.0 renamed the 0.7.0 tools with no aliases (`unfoldx_whoami` was later restored for `GET /v2/me` alongside
 `unfoldx_capabilities` and `unfoldx_credits`): `unfoldx_run_status/events/questions/result/usage` and `unfoldx_command_get` →
 `unfoldx_run_get` with that `method`; `unfoldx_workspaces_list`/`unfoldx_workspace_get` → `unfoldx_workspaces`;
 `unfoldx_material_get`/`unfoldx_materials_list` → `unfoldx_materials`; `unfoldx_artifact_get`/`unfoldx_artifact_access`
-→ `unfoldx_work_export`; the per-resource tools → the toolset tools above. The publishing tools are gone: the
-platform no longer publishes on your behalf.
+→ `unfoldx_work_export`; the per-resource tools → the toolset tools above. External publishing uses `unfoldx_publish`
+to generate a one-time handoff link for the user's browser extension rather than server-side auto-posting.
 
 JSON Schema validation uses jsonschema; the standard JSON loader reads the sole packaged OpenAPI contract.
 The SDK is pinned (`mcp==2.3.0`) and is a dependency of this package only; the CLI stays
