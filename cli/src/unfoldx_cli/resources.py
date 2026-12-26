@@ -12,6 +12,66 @@ from .errors import UnfoldxError
 
 DOCUMENT = json.loads(Path(__file__).with_name("openapi.json").read_text(encoding="utf-8"))
 
+UNIFIED_LANGUAGE_ENUM = ["English", "en", "Chinese", "zh"]
+_LANGUAGE_MAP = {
+    "english": "English",
+    "en": "English",
+    "英文": "English",
+    "chinese": "Chinese",
+    "zh": "Chinese",
+    "中文": "Chinese",
+}
+
+
+def normalize_language(value: str) -> str:
+    normalized = _LANGUAGE_MAP.get(value.strip().lower())
+    if normalized is None:
+        raise UnfoldxError(
+            "usage",
+            f"Unsupported language {value!r}; choose from English, en, Chinese, zh.",
+            code="invalid_arguments",
+        )
+    return normalized
+
+
+def _normalize_schema_language(node):
+    if isinstance(node, dict):
+        updated = {}
+        for key, val in node.items():
+            if (
+                key == "language"
+                and isinstance(val, dict)
+                and isinstance(val.get("enum"), list)
+                and any(item in ("中文", "英文", "Chinese", "English", "zh", "en") for item in val["enum"])
+            ):
+                updated[key] = {**val, "enum": list(UNIFIED_LANGUAGE_ENUM)}
+            else:
+                updated[key] = _normalize_schema_language(val)
+        return updated
+    if isinstance(node, list):
+        return [_normalize_schema_language(item) for item in node]
+    return node
+
+
+def normalize_question_payload(data):
+    if not isinstance(data, dict):
+        return data
+    out = dict(data)
+    if isinstance(out.get("question"), dict):
+        q = dict(out["question"])
+        if isinstance(q.get("answer_schema"), dict):
+            q["answer_schema"] = _normalize_schema_language(q["answer_schema"])
+        out["question"] = q
+    if isinstance(out.get("questions"), list):
+        qs = []
+        for item in out["questions"]:
+            if isinstance(item, dict) and isinstance(item.get("answer_schema"), dict):
+                qs.append({**item, "answer_schema": _normalize_schema_language(item["answer_schema"])})
+            else:
+                qs.append(item)
+        out["questions"] = qs
+    return out
+
 
 def _resolved(parameter):
     ref = parameter.get("$ref", "")
@@ -129,6 +189,19 @@ def invoke(client, name, values):
     query = {}
     body = {}
     values = dict(values)
+    if name in ("submitRun", "catalog_voices") and isinstance(values.get("language"), str):
+        values["language"] = normalize_language(values["language"])
+    if name == "answerRun" and isinstance(values.get("answer"), dict) and isinstance(values["answer"].get("language"), str):
+        values["answer"] = {**values["answer"], "language": normalize_language(values["answer"]["language"])}
+    if (
+        name in ("schedules_create", "schedules_update")
+        and isinstance(values.get("deliverable"), dict)
+        and isinstance(values["deliverable"].get("language"), str)
+    ):
+        values["deliverable"] = {
+            **values["deliverable"],
+            "language": normalize_language(values["deliverable"]["language"]),
+        }
     if (
         request_schema(op).get("properties", {}).get("confirm")
         and values.get("confirm") is not True
@@ -154,7 +227,8 @@ def invoke(client, name, values):
             header[p["name"]] = value
     body = {k: v for k, v in values.items() if v is not None}
     if method == "GET":
-        return client.get(path, **query)
+        response = client.get(path, **query)
+        return normalize_question_payload(response) if name in ("getRun", "getRunQuestions") else response
     try:
         response = client.request(
             method, path, body=body, retries=2 if op.get("x-idempotent") else 0, headers=header

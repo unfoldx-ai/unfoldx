@@ -42,10 +42,17 @@ def _add_global_options(parser: argparse.ArgumentParser, *, suppress: bool) -> N
     parser.add_argument("--timeout", type=_positive_number, default=default, help="total seconds per HTTP operation, including retries")
 
 
+def _language_arg(value):
+    try:
+        return resources.normalize_language(value)
+    except UnfoldxError as exc:
+        raise argparse.ArgumentTypeError(exc.message) from None
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = Parser(
         prog="unfoldx",
-        description="Delegate explainer videos to the 小开物 (UnfoldX) main agent and follow them to the finished film.",
+        description="Delegate explainer videos to the UnfoldX main agent and follow them to the finished film.",
     )
     parser.add_argument("--version", action="version", version=f"unfoldx {__version__}")
     _add_global_options(parser, suppress=False)
@@ -89,7 +96,7 @@ def build_parser() -> argparse.ArgumentParser:
     submit.add_argument("--scene", help="scene id from `unfoldx catalogs styles` (e.g. finance, tech, science)")
     submit.add_argument("--style", help="style id from `unfoldx catalogs styles` (e.g. finance-ledger, ppt-slides)")
     submit.add_argument("--orientation", choices=("horizontal", "vertical"), help="horizontal (16:9) or vertical (9:16)")
-    submit.add_argument("--language", choices=("Chinese", "English"), help="narration language")
+    submit.add_argument("--language", type=_language_arg, metavar="{English,en,Chinese,zh}", help="narration language")
     submit.add_argument("--auto-approve", action="store_true", default=None,
                         help="auto-confirm fast styles within the key's budget without a route card pause")
     submit.add_argument("--input-json", help="the request as JSON from a file or - (instead of flags)")
@@ -103,7 +110,7 @@ def build_parser() -> argparse.ArgumentParser:
                         help="with --route: finish on its own, or stop for the storyboard first")
     answer.add_argument("--style", help="with --route: one of the route's style candidates")
     answer.add_argument("--orientation", choices=("horizontal", "vertical"), help="with --route: horizontal or vertical")
-    answer.add_argument("--language", choices=("中文", "英文"), help="with --route: narration language")
+    answer.add_argument("--language", type=_language_arg, metavar="{English,en,Chinese,zh}", help="with --route: narration language")
     answer.add_argument("--note", help="with --route: an extra request for the production")
     answer.add_argument("--angle", help="with --route: one of the card's explanation angles (default: the recommended one)")
     answer.add_argument("--answer", help="the answer text")

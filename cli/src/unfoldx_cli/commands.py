@@ -19,6 +19,7 @@ from .credentials import forget_token, load_token, save_token
 from .errors import EXIT_ENV, EXIT_OK, EXIT_USAGE, UnfoldxError
 from .links import SITE_HOSTS, CLI_CAMPAIGN, MEDIUM, SOURCE, site_link, with_utm
 from .output import Emitter
+from .resources import normalize_language, normalize_question_payload
 
 _STOP_STATES = {"completed", "failed", "cancelled", "waiting_input"}
 
@@ -116,6 +117,8 @@ def cmd_get(path: str):
                                         if isinstance(value, str)}))
         if path.endswith('/questions'):
             data = {"run_id": args.run_id, **data}
+        if path.endswith('/questions') or path == '/v2/runs/{run_id}':
+            data = normalize_question_payload(data)
         emit.result(data)
         return EXIT_OK
     return run
@@ -193,6 +196,8 @@ def _submit_request(args) -> dict:
                                code="bad_input_json")
     if not request.get("goal"):
         raise UnfoldxError("usage", "Say what the video should do with --goal.", code="missing_goal")
+    if isinstance(request.get("language"), str):
+        request["language"] = normalize_language(request["language"])
     return request
 
 
@@ -273,7 +278,7 @@ def _route_answer(args, client: ApiClient, emit: Emitter) -> tuple[str, dict]:
     answer = {"action": "choose_route", "route": args.route, "quote_ref": quotes[args.route]["quote_ref"],
               "execution_mode": args.mode}
     for key, value in (("style_id", args.style), ("orientation", args.orientation),
-                       ("language", args.language), ("note", args.note)):
+                       ("language", normalize_language(args.language) if args.language else None), ("note", args.note)):
         if value:
             answer[key] = value
     angles = card["route_choice"].get("angles") or []
@@ -283,7 +288,7 @@ def _route_answer(args, client: ApiClient, emit: Emitter) -> tuple[str, dict]:
     if angles:  # the card's first angle is the recommended one, as on the web
         answer["angle_id"] = args.angle or angles[0]["id"]
         if not args.angle:
-            emit.note(f"Using the recommended angle {angles[0]['id']} 「{angles[0]['title']}」; "
+            emit.note(f'Using the recommended angle {angles[0]["id"]} "{angles[0]["title"]}"; '
                       "pass --angle to choose another.")
     return card["question_id"], answer
 
@@ -297,6 +302,8 @@ def cmd_runs_answer(args, client: ApiClient, emit: Emitter) -> int:
             answer = json.loads(args.answer_json) if args.answer_json is not None else args.answer
         except ValueError as exc:
             raise UnfoldxError("usage", f"--answer-json is not JSON: {exc}", code="bad_answer_json") from None
+        if isinstance(answer, dict) and isinstance(answer.get("language"), str):
+            answer = {**answer, "language": normalize_language(answer["language"])}
     else:
         raise UnfoldxError("usage", "Answer with --route ROUTE, or --question ID with --answer/--answer-json.",
                            code="missing_answer")
