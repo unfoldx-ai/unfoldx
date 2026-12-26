@@ -50,6 +50,9 @@ class FakePlatform:
         self.me_error = None  # (status, type, code, extra fields) that GET /v2/me answers instead
         self.run_states = ["running", "waiting_input"]
         self.open_question = True  # False: waiting on the web page with no card the API can answer
+        self.question_language_enum: list[str] | None = None
+        self.strict_question_language = False
+        self.run_includes_question = False
         self.requests: list[tuple[str, str, dict]] = []
         self.clients: list[str | None] = []  # each request's X-Unfoldx-Client, the fake OSS and files included
         self.base = ""
@@ -65,8 +68,22 @@ class FakePlatform:
             "retry_after_sec": None, "outcome": None, "details": None, **extra})
 
     def question(self):
+        schema = {"type": "object"}
+        examples = []
+        if self.question_language_enum is not None:
+            schema = {
+                "type": "object",
+                "properties": {"language": {"enum": list(self.question_language_enum)}},
+            }
+            examples = [{
+                "action": "choose_route",
+                "route": "template",
+                "quote_ref": "qr-template",
+                "execution_mode": "autonomous",
+                "language": self.question_language_enum[0],
+            }]
         return {"question_id": "q-route", "contract": "unfoldx.route-choice.v2", "text": "选择制作路线", "options": [], "answerable": True,
-                "answer_schema": {"type": "object"}, "answer_examples": [],
+                "answer_schema": schema, "answer_examples": examples,
                 "approval_url": "https://dev.unfoldx.ai/chat/abc123",
                 "route_choice": {"recommended": "template",
                                  "routes": [{"route": "template", "available": True},
@@ -76,7 +93,8 @@ class FakePlatform:
                                  **({"angles": self.angles} if self.angles else {})}}
 
     def run(self, state="queued"):
-        return {"run_id": RUN, "workspace_id": "ws_abc123", "web_url": "https://unfoldx.ai/chat/ws_abc123", "state": state, "question": None, "settlement_status": "pending"}
+        question = self.question() if self.run_includes_question else None
+        return {"run_id": RUN, "workspace_id": "ws_abc123", "web_url": "https://unfoldx.ai/chat/ws_abc123", "state": state, "question": question, "settlement_status": "pending"}
 
     def topics_view(self):
         return {"revision": len(self.topics), "topics": self.topics, "events": [], "sources": []}
@@ -94,7 +112,9 @@ class FakePlatform:
             intent_id = f"pi_{len(self.intents):022d}"
             self.intents[intent_id] = {"intent_id": intent_id, "run_id": body["run_id"], "platform": body["platform"],
                                        "title": body["title"], "description": body.get("description", ""),
-                                       "tags": body.get("tags") or [], "visibility": "public", "state": "created",
+                                       "tags": body.get("tags") or [],
+                                       "cover_id": body.get("cover_id"),
+                                       "visibility": body.get("visibility", "public"), "state": "created",
                                        "detail": {}, "work_url": None,
                                        "handoff_url": f"https://dev.unfoldx.ai/publish/{intent_id}?t=tok",
                                        "expires_at": "2026-11-23T13:30:00Z"}
@@ -166,6 +186,16 @@ class FakePlatform:
             if self.over_budget:
                 return self.fail(409, "needs_input", "approval_required",
                                  details={"approval_url": "https://dev.unfoldx.ai/chat/abc123", "hold": 125})
+            answer = body.get("answer")
+            if (
+                self.strict_question_language
+                and self.question_language_enum is not None
+                and isinstance(answer, dict)
+                and "language" in answer
+                and answer["language"] not in self.question_language_enum
+            ):
+                return self.fail(422, "invalid_request", "invalid_language",
+                                 f"Unsupported language {answer['language']!r}")
             self.answers.append(body)
             return self.envelope({"run": self.run(), "answer": {"question_id": body["question_id"]}})
         if path == f"/api/v2/runs/{RUN}/cancel":

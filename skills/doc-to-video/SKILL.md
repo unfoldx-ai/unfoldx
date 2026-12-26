@@ -1,11 +1,11 @@
 ---
 name: doc-to-video
-description: Ask the 小开物 (UnfoldX) main agent for an explainer video from a topic, files or links, follow the run to the finished film and download it, using the `unfoldx` CLI. Use when the user wants a video made on 小开物 (UnfoldX), a follow-up change to one ("make the opening shorter"), its progress, an answer to its route or storyboard card, or the film file. Also use for 小开物 (UnfoldX) material search, work exports, covers, audition, today's remaining credits, and brand/preferences/memory management.
+description: Ask the UnfoldX main agent for an explainer video from a topic, files or links, follow the run to the finished film and download it, using the `unfoldx` CLI. Use when the user wants a video made on UnfoldX, a follow-up change to one ("make the opening shorter"), its progress, an answer to its route or storyboard card, or the film file. Also use for UnfoldX material search, work exports, covers, audition, today's remaining credits, and brand/preferences/memory management.
 ---
 
 # doc-to-video
 
-The 小开物 (UnfoldX) main agent turns a topic or material into an explainer video in a
+The UnfoldX main agent turns a topic or material into an explainer video in a
 conversation (a **workspace**); each message to it is a **run**. This skill follows
 runs through the `unfoldx` CLI. It never generates video locally.
 
@@ -80,7 +80,7 @@ with `catalogs`. Do not upload duplicates or guess IDs. Read question.answer_sch
 Use `speech preview` only on an existing review scene; carry its exact dictionary revision and explicitly select
 completed audition IDs in the answer. For covers, read the catalog price, request one keyed generation within the
 credential budget, then show actual candidates before selecting. Sharing requires the user's explicit intent and the
-corresponding non-default grant. 小开物 (UnfoldX) no longer publishes to video platforms on the user's behalf.
+corresponding non-default grant. External platform publishing uses a browser-extension handoff (`unfoldx publish prepare` / `unfoldx_publish`) so the user keeps the final publish click.
 
 For delivery, prefer `works export RUN --format zip --out DIR`; use separate per-run directories. Preserve old
 versions unless the user requests overwrite. Exact subtitle files may be unavailable; show that fact and offer the
@@ -94,5 +94,6 @@ styles). On `runs submit`, you may pass `--scene`, `--style`, `--orientation`, `
 `--auto-approve` (only when the user asks to skip route-card confirmation for fast styles within the key's
 credit budget; Pro styles or over-budget quotes still pause with an approval URL).
 
-Publishing to 抖音 / 小红书 / B站 / 视频号 is not something this CLI does: hand the film to the user's browser
-extension and follow `publish-with-extension` (skills/publish-with-extension/SKILL.md).
+For publishing to external platforms (`youtube` 16:9 standard video or 9:16 Shorts, `tiktok`, `instagram`, `x`,
+`douyin`, `xiaohongshu`, `bilibili`, `channels`), prepare a handoff link with `unfoldx publish prepare` (or
+`unfoldx_publish`) and follow `publish-with-extension` (`skills/publish-with-extension/SKILL.md`).

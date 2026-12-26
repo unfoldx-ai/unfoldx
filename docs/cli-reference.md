@@ -189,21 +189,25 @@ deliverables use `route` in place of `plan`, and a publish deliverable also incl
 ## Scenes, styles and `--auto-approve`
 
 Inspect available scenes (`scenes[]`) and styles (`styles[]`, with `fast` and `pro` flags) via `unfoldx catalogs styles --json`.
-On `runs submit`, pass `--scene`, `--style`, `--orientation` (`horizontal` or `vertical`), and `--language` to pre-select
+On `runs submit`, pass `--scene`, `--style`, `--orientation` (`horizontal` or `vertical`), and `--language`
+(`English`, `en`, `Chinese`, or `zh` — the same values work on `runs answer --language`) to pre-select
 generation settings. Pass `--auto-approve` (requires `runs:answer` scope) only when the user asks to skip route-card
 confirmation for fast styles within the API key's `auto_approve_limit`; Pro styles or quotes above the
 key's budget still pause with an `approval_url`.
 
 ## Publishing outside the web card
 
-Preparing a publish does not publish it. `publish prepare` records the film, platform and copy and returns a
+Preparing a publish does not publish it. `publish prepare` records the film, platform (`youtube`, `tiktok`,
+`instagram`, `x`, `douyin`, `xiaohongshu`, `bilibili`, `channels`), copy and optional `cover_id` (for example, a 16:9
+cover thumbnail for standard YouTube 16:9 videos; standard 16:9 uploads are not forced to Shorts) and returns a
 one-time `handoff_url`: the browser extension claims that link, fills the creator page, reads every field back and
 reports what it saw. The last click stays with the person (YouTube and TikTok can be published privately by the
 extension where the platform allows it). Read the result with `publish status`; `unverified` means the extension
 could not read a field back — look before assuming it worked.
 
 ```bash
-unfoldx publish prepare RUN --platform douyin --title '…' --desc '…' --tags '["英语单词","词根词缀"]' --json
+unfoldx publish prepare --run-id RUN --platform youtube --title '…' --description '…' --cover-id COV_16X9 --tags '["explainer"]' --json
+unfoldx publish prepare --run-id RUN --platform x --title '…' --description '…' --json
 unfoldx publish status INTENT --json
 unfoldx publish cancel INTENT --json
 unfoldx works publications RUN --json
