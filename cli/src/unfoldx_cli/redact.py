@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import re
 
 _MASK = "***redacted***"
@@ -14,6 +15,9 @@ _PATTERNS = [
 
 
 def redact_text(text: str) -> str:
+    env_token = (os.environ.get("UNFOLDX_TOKEN") or "").strip()
+    if len(env_token) >= 8 and env_token in text:
+        text = text.replace(env_token, _MASK)
     for pattern in _PATTERNS:
         text = pattern.sub(lambda m: (m.group(1) + _MASK) if m.groups() else _MASK, text)
     return text
