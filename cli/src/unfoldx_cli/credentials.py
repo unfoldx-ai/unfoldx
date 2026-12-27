@@ -38,14 +38,14 @@ def _read_file() -> dict:
         return {}
     mode = stat.S_IMODE(path.stat().st_mode)
     if mode & 0o077:
-        print(f"warning: {path} permissions {oct(mode)} too open; fixing to 0600", file=sys.stderr)
+        print(f"warning: local credential store permissions {oct(mode)} too open; fixing to 0600", file=sys.stderr)
         path.chmod(0o600)
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except ValueError:
-        raise UnfoldxError("environment", f"Invalid credential file: {path}", code="invalid_credential_store") from None
+        raise UnfoldxError("environment", "Invalid local credential store.", code="invalid_credential_store") from None
     if not isinstance(data, dict):
-        raise UnfoldxError("environment", f"Invalid credential file: {path}", code="invalid_credential_store")
+        raise UnfoldxError("environment", "Invalid local credential store.", code="invalid_credential_store")
     return data
 
 
@@ -69,7 +69,7 @@ def load_token(api_base: str) -> str | None:
             if stored:
                 return stored
         except Exception as exc:  # noqa: BLE001 - degrade to file, but say so
-            print(f"warning: keychain read failed ({exc}); trying credentials file", file=sys.stderr)
+            print(f"warning: keychain read failed ({type(exc).__name__}); trying local credential store", file=sys.stderr)
     token = (_read_file().get("tokens") or {}).get(api_base)
     return token if isinstance(token, str) and token else None
 
@@ -82,11 +82,11 @@ def save_token(api_base: str, token: str) -> str:
             keyring.set_password(_KEYRING_SERVICE, api_base, token)
             return "OS keychain"
         except Exception as exc:  # noqa: BLE001 - degrade to file, but say so
-            print(f"warning: keychain write failed ({exc}); using credentials file", file=sys.stderr)
+            print(f"warning: keychain write failed ({type(exc).__name__}); using local credential store", file=sys.stderr)
     data = _read_file()
     data["tokens"] = {**(data.get("tokens") or {}), api_base: token}
     _write_file(data)
-    return str(_path())
+    return "local credential store"
 
 
 def forget_token(api_base: str) -> None:

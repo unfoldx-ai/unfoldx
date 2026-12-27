@@ -389,7 +389,7 @@ def test_tty_review_shows_narration_price_and_executable_next_step(capsys):
 
 def test_tty_submit_shows_the_page_where_the_user_can_watch_the_run(capsys):
     from unfoldx_cli.output import Emitter
-    Emitter(False).result({'run':{'run_id':RUN,'workspace_id':'ws_abc123','web_url':'https://unfoldx.ai/chat/ws_abc123',
+    Emitter(False, lang="zh").result({'run':{'run_id':RUN,'workspace_id':'ws_abc123','web_url':'https://unfoldx.ai/chat/ws_abc123',
                                   'state':'queued','question':None,'settlement_status':'pending'},'idempotent_replay':False})
     assert '网页: https://unfoldx.ai/chat/ws_abc123?utm_source=mcp&utm_medium=app&utm_campaign=unfoldx-cli' in capsys.readouterr().out
 
@@ -455,7 +455,7 @@ def test_a_download_that_drops_midway_resumes_where_it_stopped(cli, platform, tm
 
 def test_completed_without_video_shows_the_reply_instead_of_claiming_delivery(capsys):
     from unfoldx_cli.output import Emitter
-    Emitter(False).result({'run_id': RUN, 'state': 'completed', 'result': {
+    Emitter(False, lang="zh").result({'run_id': RUN, 'state': 'completed', 'result': {
         'ready': False, 'artifacts': [], 'message': '本轮成本上限已到，尚未交付。'}})
     text=capsys.readouterr().out
     assert '本轮成本上限已到，尚未交付。' in text and '未交付新视频' in text
@@ -536,7 +536,7 @@ def test_credits_says_what_the_key_can_still_approve_today(cli, platform):
 
 def test_tty_credits_explains_a_zero_budget_without_claiming_the_account_cannot_spend(capsys):
     from unfoldx_cli.output import Emitter
-    Emitter(False).result({'wallet': {'available': 5000, 'held': 0}, 'auto_approve_limit': 0,
+    Emitter(False, lang="zh").result({'wallet': {'available': 5000, 'held': 0}, 'auto_approve_limit': 0,
                            'credential': {'credential_id': 'cred_x', 'route_credit_cap': 0, 'daily_credit_cap': 0,
                                           'approved_last_24h': 0, 'daily_remaining': 0, 'window': 'rolling_24h',
                                           'next_release_at': None}})
@@ -605,3 +605,230 @@ def test_works_publications_reads_the_links(cli, platform):
     code, out, err = cli("works", "publications", RUN)
     assert code == 0, (out, err)
     assert out["data"] == {"run_id": RUN, "publications": []}
+
+
+def test_language_enum_unified_across_submit_and_answer(cli, platform):
+    _login(cli)
+    for raw, expected in (("English", "English"), ("en", "English"), ("Chinese", "Chinese"), ("zh", "Chinese")):
+        code, out, err = cli("runs", "submit", "--goal", f"topic {raw}", "--language", raw, "--new")
+        assert code == 0, (raw, out, err)
+        assert platform.commands[out["data"]["command_id"]]["language"] == expected
+
+        code, out, err = cli("runs", "answer", RUN, "--route", "template", "--language", raw)
+        assert code == 0, (raw, out, err)
+        assert platform.answers[-1]["answer"]["language"] == expected
+
+
+def test_tty_output_english_default_and_chinese_locale(capsys, monkeypatch):
+    import re
+    from unfoldx_cli.main import build_parser
+    from unfoldx_cli.output import Emitter
+
+    assert "小开物" not in build_parser().description
+    monkeypatch.delenv("UNFOLDX_LANG", raising=False)
+    monkeypatch.setenv("LC_ALL", "en_US.UTF-8")
+    monkeypatch.setenv("LANG", "en_US.UTF-8")
+
+    en_emitter = Emitter(False)
+    en_emitter.result({"wallet": {"available": 5000, "held": 100}, "auto_approve_limit": 0,
+                       "credential": {"credential_id": "cred_x", "route_credit_cap": 0, "daily_credit_cap": 0,
+                                      "approved_last_24h": 0, "daily_remaining": 0, "window": "rolling_24h",
+                                      "next_release_at": "2026-12-27T00:00:00Z"}})
+    en_emitter.result({"run": {"run_id": RUN, "workspace_id": "ws_1", "web_url": "https://unfoldx.ai/chat/ws_1",
+                               "state": "queued"}, "command_id": "cmd_1"})
+    en_emitter.result({"run_id": RUN, "state": "completed", "result": {
+        "ready": False, "artifacts": [], "message": "Budget cap reached."}})
+    en_emitter.result({"job_id": "job_1", "billing": {"status": "held", "credits": 50},
+                       "duration": {"duration_seconds": 62, "target_duration_seconds": 60, "delta_ratio": 0.033}})
+    en_emitter.result({"workspaces": [{"workspace_id": "ws_1", "title": "", "runs": 2}],
+                       "next_cursor": "c2", "query": {"q": "demo"}})
+    en_emitter.result({"run_id": RUN, "state": "waiting_input", "question": {
+        "question_id": "q-1", "answerable": True, "text": "",
+        "route_choice": {"quotes": [{"route": "template", "low": 80, "high": 120, "hold": 120}]},
+        "answer_examples": ["continue"]}})
+    en_text = capsys.readouterr().out
+    assert not re.search(r"[\u4e00-\u9fff]", en_text), en_text
+    assert "auto-approve 0 credits" in en_text.lower()
+    assert "Web: https://unfoldx.ai/chat/ws_1" in en_text
+    assert "without delivering a new video" in en_text
+
+    monkeypatch.setenv("UNFOLDX_LANG", "zh_CN.UTF-8")
+    Emitter(False).result({"wallet": {"available": 5000, "held": 0}, "auto_approve_limit": 0,
+                           "credential": {"credential_id": "cred_x", "route_credit_cap": 0, "daily_credit_cap": 0,
+                                          "approved_last_24h": 0, "daily_remaining": 0, "window": "rolling_24h",
+                                          "next_release_at": None}})
+    zh_text = capsys.readouterr().out
+    assert "能自动确认 0 积分" in zh_text
+
+
+def test_publish_prepare_accepts_x_and_youtube_cover_and_rejects_unknown_platform(cli, platform):
+    _login(cli)
+    for plat, extra in (("x", ()), ("youtube", ("--cover-id", "cov_16x9"))):
+        code, out, err = cli("publish", "prepare", "--run-id", RUN, "--platform", plat,
+                             "--title", "Standard 16:9 Explainer", *extra)
+        assert code == 0, (plat, out, err)
+        assert out["data"]["platform"] == plat
+
+    code, out, _ = cli("publish", "prepare", "--run-id", RUN, "--platform", "unknown_site", "--title", "Bad")
+    assert code == 2 and out["error"]["code"] == "invalid_arguments"
+
+
+def test_security_never_prints_credentials_json_or_token_plaintext(cli, platform, tmp_path, monkeypatch):
+    out, err = _login(cli)
+    combined = json.dumps(out) + err
+    assert "credentials.json" not in combined and TOKEN not in combined
+
+    code, doc_out, doc_err = cli("doctor")
+    assert code == 0
+    assert "credentials.json" not in json.dumps(doc_out) + doc_err
+    assert TOKEN not in json.dumps(doc_out) + doc_err
+
+    (tmp_path / "config" / "credentials.json").write_text("{")
+    code, err_out, err_stderr = cli("whoami")
+    assert code == 6 and err_out["error"]["code"] == "invalid_credential_store"
+    assert "credentials.json" not in json.dumps(err_out) + err_stderr
+
+    from unfoldx_cli.redact import redact_text
+    custom_secret = "custom-non-ufx-secret-token-987654"
+    monkeypatch.setenv("UNFOLDX_TOKEN", custom_secret)
+    assert custom_secret not in redact_text(f"leaked {custom_secret} here")
+
+
+def test_route_answer_encodes_language_for_legacy_and_new_cards(cli, platform):
+    _login(cli)
+    platform.strict_question_language = True
+
+    platform.question_language_enum = ["中文", "英文"]
+    for raw, expected in (("English", "英文"), ("en", "英文"), ("英文", "英文"),
+                          ("Chinese", "中文"), ("zh", "中文"), ("中文", "中文")):
+        code, out, err = cli("runs", "answer", RUN, "--route", "template", "--language", raw)
+        assert code == 0, (raw, out, err)
+        assert platform.answers[-1]["answer"]["language"] == expected
+
+    direct = json.dumps({"action": "choose_route", "route": "template", "quote_ref": "qr-template",
+                         "execution_mode": "autonomous", "language": "en"})
+    code, out, err = cli("runs", "answer", RUN, "--question", "q-route", "--answer-json", direct)
+    assert code == 0, (out, err)
+    assert platform.answers[-1]["answer"]["language"] == "英文"
+
+    platform.question_language_enum = ["English", "Chinese"]
+    for raw, expected in (("en", "English"), ("英文", "English"), ("zh", "Chinese"), ("中文", "Chinese")):
+        code, out, err = cli("runs", "answer", RUN, "--route", "template", "--language", raw)
+        assert code == 0, (raw, out, err)
+        assert platform.answers[-1]["answer"]["language"] == expected
+
+
+def test_redaction_covers_short_env_token_and_dynamic_keys_without_dropping_fields(monkeypatch):
+    from unfoldx_cli.redact import redact, redact_text
+
+    for secret in ("s3cr3t!", "long-custom-token-value-12345"):
+        monkeypatch.setenv("UNFOLDX_TOKEN", secret)
+        assert secret not in redact_text(f"invalid: {secret}")
+        payload = {
+            "schema": "unfoldx.v2",
+            "ok": False,
+            "error": {
+                "type": "auth_failed",
+                "code": "forbidden",
+                "message": f"bad {secret}",
+                "details": {
+                    secret: "v1",
+                    "ufx_12345678": "v2",
+                    "nested": {secret: "v3"},
+                },
+            },
+        }
+        cleaned = redact(payload)
+        dumped = json.dumps(cleaned)
+        assert secret not in dumped and "ufx_12345678" not in dumped
+        details = cleaned["error"]["details"]
+        assert {v for k, v in details.items() if k != "nested"} == {"v1", "v2"}
+        assert list(details["nested"].values()) == ["v3"]
+
+    monkeypatch.setenv("UNFOLDX_TOKEN", "running")
+    status = redact({"schema": "unfoldx.v2", "ok": True, "data": {"run_id": RUN, "state": "running", "note": "running"}})
+    assert status["data"]["state"] == "running"
+    assert status["data"]["note"] == "***redacted***"
+
+
+def test_keychain_errors_never_leak_paths_or_fresh_tokens(cli, platform, monkeypatch):
+    from unfoldx_cli import credentials
+
+    fresh = "fresh-nonprefix-secret-998877"
+    leak_path = "/Users/alice/.config/unfoldx/credentials.json"
+
+    class BrokenKeyring:
+        def get_password(self, service, key):
+            raise RuntimeError(f"cannot read {leak_path} for {fresh}")
+
+        def set_password(self, service, key, value):
+            raise RuntimeError(f"cannot write {leak_path} token={value}")
+
+    monkeypatch.setattr(credentials, "_keyring", lambda: BrokenKeyring())
+    original_handle = platform.handle
+
+    def handle(method, path, query, headers, body):
+        status, resp = original_handle(method, path, query, headers, body)
+        if path == "/api/v2/auth/device/token" and resp.get("data", {}).get("status") == "authorized":
+            resp["data"]["access_token"] = fresh
+        return status, resp
+
+    monkeypatch.setattr(platform, "handle", handle)
+    code, out, err = cli("login")
+    assert code == 0, (out, err)
+    assert leak_path not in err and "credentials.json" not in err and fresh not in err
+    assert "RuntimeError" in err
+
+    code, _, err2 = cli("whoami")
+    assert leak_path not in err2 and "credentials.json" not in err2 and fresh not in err2
+
+
+def test_question_normalization_consistent_across_status_questions_wait_and_examples(cli, platform):
+    _login(cli)
+    platform.question_language_enum = ["中文", "英文"]
+    platform.run_states = ["waiting_input"]
+
+    _, status_out, _ = cli("runs", "status", RUN)
+    _, qs_out, _ = cli("runs", "questions", RUN)
+    code, wait_out, _ = cli("runs", "wait", RUN, "--interval", "0")
+    assert code == 5 and wait_out["error"]["code"] == "question_open"
+
+    cards = [
+        status_out["data"]["question"],
+        qs_out["data"]["questions"][0],
+        wait_out["error"]["details"]["question"],
+    ]
+    for card in cards:
+        enum = card["answer_schema"]["properties"]["language"]["enum"]
+        assert enum == ["English", "en", "Chinese", "zh"]
+        assert card["answer_examples"][0]["language"] == "Chinese"
+
+    platform.question_language_enum = ["中文"]
+    _, single_out, _ = cli("runs", "questions", RUN)
+    single_enum = single_out["data"]["questions"][0]["answer_schema"]["properties"]["language"]["enum"]
+    assert single_enum == ["Chinese", "zh"]
+
+
+def test_cli_json_inputs_validate_types_and_enums_before_http(cli, platform, tmp_path):
+    _login(cli)
+    platform.requests.clear()
+
+    bad_pub = tmp_path / "bad-pub.json"
+    bad_pub.write_text(json.dumps({"run_id": RUN, "platform": "unknown_site", "title": "Bad"}))
+    code, out, _ = cli("publish", "prepare", "--input-json", str(bad_pub))
+    assert code == 2 and out["error"]["code"] == "invalid_arguments"
+    assert platform.requests == []
+
+    for bad_lang in (True, 123, ["en"]):
+        bad_sub = tmp_path / "bad-sub.json"
+        bad_sub.write_text(json.dumps({"goal": "Topic", "language": bad_lang}))
+        code, out, _ = cli("runs", "submit", "--input-json", str(bad_sub))
+        assert code == 2 and out["error"]["code"] == "invalid_arguments"
+
+        bad_ans = json.dumps({"action": "choose_route", "route": "template", "quote_ref": "qr-template",
+                              "execution_mode": "autonomous", "language": bad_lang})
+        code, out, _ = cli("runs", "answer", RUN, "--question", "q-route", "--answer-json", bad_ans)
+        assert code == 2 and out["error"]["code"] == "invalid_arguments"
+    assert platform.requests == []
+
+

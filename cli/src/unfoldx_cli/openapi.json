@@ -626,10 +626,12 @@
                   "language": {
                     "type": "string",
                     "enum": [
+                      "English",
+                      "en",
                       "Chinese",
-                      "English"
+                      "zh"
                     ],
-                    "description": "Optional narration language."
+                    "description": "Optional narration language (English / en, Chinese / zh)."
                   },
                   "auto_approve": {
                     "type": "boolean",
@@ -1792,8 +1794,10 @@
             "required": false,
             "schema": {
               "enum": [
+                "English",
+                "en",
                 "Chinese",
-                "English"
+                "zh"
               ],
               "default": "Chinese"
             }
@@ -2483,6 +2487,8 @@
                   },
                   "platform": {
                     "enum": [
+                      "youtube",
+                      "x",
                       "douyin",
                       "xiaohongshu",
                       "wechat_official_account"
@@ -2519,7 +2525,7 @@
                     "minItems": 1,
                     "maxItems": 3,
                     "uniqueItems": true,
-                    "description": "Layouts to make, one cover each at the catalog credits_each: A 大字标题, B 主体特写, C 图解对比. CLI takes JSON, e.g. [\"A\", \"C\"]."
+                    "description": "Layouts to make, one cover each at the catalog credits_each: A bold title, B subject close-up, C diagram comparison. CLI takes JSON, e.g. [\"A\", \"C\"]."
                   },
                   "confirm": {
                     "type": "boolean",
@@ -4850,7 +4856,18 @@
                     "type": "string"
                   },
                   "platform": {
-                    "type": "string"
+                    "type": "string",
+                    "enum": [
+                      "youtube",
+                      "tiktok",
+                      "instagram",
+                      "x",
+                      "douyin",
+                      "xiaohongshu",
+                      "bilibili",
+                      "channels"
+                    ],
+                    "description": "Target platform: youtube (standard 16:9 video with optional 16:9 cover, or 9:16 Shorts), tiktok, instagram, x (Twitter), douyin, xiaohongshu, bilibili, channels."
                   },
                   "title": {
                     "type": "string"
@@ -4865,7 +4882,8 @@
                     }
                   },
                   "cover_id": {
-                    "type": "string"
+                    "type": "string",
+                    "description": "Optional cover ID to upload as the thumbnail (e.g. a 16:9 cover for standard YouTube videos)."
                   },
                   "visibility": {
                     "type": "string",
@@ -6437,6 +6455,10 @@
               },
               "language": {
                 "enum": [
+                  "English",
+                  "en",
+                  "Chinese",
+                  "zh",
                   "中文",
                   "英文"
                 ]
@@ -7359,8 +7381,10 @@
           "language": {
             "type": "string",
             "enum": [
+              "English",
+              "en",
               "Chinese",
-              "English"
+              "zh"
             ]
           },
           "reply_language": {
@@ -7663,7 +7687,7 @@
     },
     "unfoldx_publish": {
       "toolset": "publish",
-      "description": "Prepare a publish outside the web card: pick platform, title, description and tags, get a one-time handoff link the browser extension fills, then read back what it saw (filled, published with a link, or unverified).",
+      "description": "Prepare a publish outside the web card for youtube (standard 16:9 video or 9:16 Shorts), tiktok, instagram, x (Twitter), douyin, xiaohongshu, bilibili, or channels: pick platform, title, description, tags and optional cover_id/visibility, get a one-time handoff link the browser extension fills, then read back what it saw (filled, published with a link, or unverified).",
       "operations": {
         "prepare": "publish_prepare",
         "status": "publish_status",
