@@ -291,6 +291,135 @@ def test_works_import_needs_a_cover(cli, platform):
     assert platform.imports == {}
 
 
+def test_covers_upload_uploads_local_files_then_binds_once(cli, platform, tmp_path):
+    _login(cli)
+    paths = []
+    for name, body in (
+        ("wide.jpg", b"\xff\xd8\xff\xe0\x00\x10JFIF wide"),
+        ("tall.png", b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR tall"),
+        ("card.webp", b"RIFF\x24\x00\x00\x00WEBPVP8  card"),
+    ):
+        p = tmp_path / name
+        p.write_bytes(body)
+        paths.append(p)
+    code, out, _ = cli("covers", "upload", RUN, "--file", str(paths[0]), "--file", str(paths[1]), "--file", str(paths[2]))
+    assert code == 0, out
+    assert len(platform.objects) == 3
+    assert len(platform.cover_uploads) == 1
+    run_id, payload = platform.cover_uploads[0]
+    assert run_id == RUN
+    assert payload["cover_material_ids"] == ["mat_0000000000000000000000", "mat_0000000000000000000001", "mat_0000000000000000000002"]
+    data = out["data"]
+    assert data["run_id"] == RUN
+    assert len(data["candidates"]) == 3
+    assert data["selected_covers_by_aspect"] == {"16:9": "cov_0", "3:4": "cov_1", "4:3": "cov_2"}
+
+
+def test_covers_upload_accepts_material_ids_and_preserves_mixed_order(cli, platform, tmp_path):
+    _login(cli)
+    code, out, _ = cli("covers", "upload", RUN, "--material-id", "mat_existing_1", "--material-id", "mat_existing_2")
+    assert code == 0, out
+    assert platform.objects == {}
+    assert platform.cover_uploads[-1] == (RUN, {"cover_material_ids": ["mat_existing_1", "mat_existing_2"]})
+
+    first = tmp_path / "first.jpg"
+    third = tmp_path / "third.png"
+    first.write_bytes(b"\xff\xd8\xff\xe0\x00\x10JFIF first")
+    third.write_bytes(b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR third")
+    code, out, _ = cli(
+        "covers", "upload", RUN,
+        "--file", str(first),
+        "--material-id", "mat_existing_1",
+        "--file", str(third),
+    )
+    assert code == 0, out
+    assert len(platform.objects) == 2
+    assert platform.cover_uploads[-1] == (
+        RUN,
+        {"cover_material_ids": ["mat_0000000000000000000000", "mat_existing_1", "mat_0000000000000000000001"]},
+    )
+
+
+def test_covers_upload_validates_all_local_paths_and_ids_before_uploading(cli, platform, tmp_path):
+    _login(cli)
+    existing = tmp_path / "ok.jpg"
+    existing.write_bytes(b"\xff\xd8\xff\xe0\x00\x10JFIF ok")
+    missing = tmp_path / "missing.jpg"
+
+    code, out, _ = cli("covers", "upload", RUN, "--file", str(existing), "--file", str(missing))
+    assert code == 2 and out["error"]["code"] == "missing_file", out
+    assert platform.materials == {} and platform.objects == {} and platform.cover_uploads == []
+
+    code, out, _ = cli("covers", "upload", RUN)
+    assert code == 2 and out["error"]["code"] == "invalid_arguments", out
+    assert platform.cover_uploads == []
+
+    signed_url = "https://cdn.example.com/cover.jpg?X-Amz-Signature=SECRET_SIG_999&token=secret"
+    for flag in ("--material-id", "--file"):
+        code, out, err = cli("covers", "upload", RUN, "--file", str(existing), flag, signed_url)
+        assert code == 2 and out["error"]["code"] == "invalid_arguments", out
+        assert "SECRET_SIG_999" not in json.dumps(out) and "https://" not in json.dumps(out)
+        assert "SECRET_SIG_999" not in err and "https://" not in err
+        assert platform.materials == {} and platform.objects == {} and platform.cover_uploads == []
+
+    empty = tmp_path / "empty.jpg"
+    empty.write_bytes(b"")
+    code, out, _ = cli("covers", "upload", RUN, "--file", str(existing), "--file", str(empty))
+    assert code == 2 and out["error"]["code"] == "empty_file", out
+    assert platform.materials == {} and platform.objects == {} and platform.cover_uploads == []
+
+    pdf = tmp_path / "doc.pdf"
+    pdf.write_bytes(b"%PDF-1.7 body")
+    code, out, _ = cli("covers", "upload", RUN, "--file", str(existing), "--file", str(pdf))
+    assert code == 2 and out["error"]["code"] == "invalid_cover_type", out
+    assert platform.materials == {} and platform.objects == {} and platform.cover_uploads == []
+
+    disguised = tmp_path / "fake.jpg"
+    disguised.write_bytes(b"plain text not a jpeg")
+    code, out, _ = cli("covers", "upload", RUN, "--file", str(existing), "--file", str(disguised))
+    assert code == 2 and out["error"]["code"] == "invalid_cover_type", out
+    assert platform.materials == {} and platform.objects == {} and platform.cover_uploads == []
+
+    import os
+
+    if hasattr(os, "geteuid") and os.geteuid() != 0:
+        unreadable = tmp_path / "secret.jpg"
+        unreadable.write_bytes(b"\xff\xd8\xff\xe0\x00\x10JFIF secret")
+        unreadable.chmod(0o000)
+        try:
+            code, out, _ = cli("covers", "upload", RUN, "--file", str(existing), "--file", str(unreadable))
+            assert code == 2 and out["error"]["code"] == "unreadable_file", out
+            assert platform.materials == {} and platform.objects == {} and platform.cover_uploads == []
+        finally:
+            unreadable.chmod(0o600)
+
+
+def test_covers_upload_aborts_if_any_material_upload_fails(cli, platform, tmp_path):
+    _login(cli)
+    first = tmp_path / "a.jpg"
+    second = tmp_path / "b.jpg"
+    first.write_bytes(b"\xff\xd8\xff\xe0\x00\x10JFIF a")
+    second.write_bytes(b"\xff\xd8\xff\xe0\x00\x10JFIF b")
+    platform.fail_material_upload_filename = "b.jpg"
+
+    code, out, _ = cli("covers", "upload", RUN, "--file", str(first), "--file", str(second))
+    assert code != 0 and out["error"]["code"] == "invalid_material", out
+    assert len(platform.objects) == 1
+    assert platform.cover_uploads == []
+
+
+def test_covers_upload_never_retries_bind_request(cli, platform, monkeypatch):
+    _login(cli)
+    from unfoldx_cli import api
+    monkeypatch.setattr(api.time, "sleep", lambda _: None)
+    platform.cover_upload_failures = 1
+
+    code, out, _ = cli("covers", "upload", RUN, "--material-id", "mat_0001")
+    assert code != 0 and out["error"]["code"] == "internal_error", out
+    bind_calls = [req for req in platform.requests if req[0] == "POST" and req[1] == f"/api/v2/runs/{RUN}/covers/upload"]
+    assert len(bind_calls) == 1
+
+
 def test_explicit_command_file_retry_reuses_upload(cli, platform, tmp_path):
     _login(cli)
     file = tmp_path / 'notes.md'

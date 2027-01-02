@@ -43,6 +43,9 @@ class FakePlatform:
         self.next_schedule_id = 1
         self.materials: dict[str, dict] = {}
         self.objects: dict[str, bytes] = {}  # what was posted to the fake OSS endpoint
+        self.cover_uploads: list[tuple[str, dict]] = []
+        self.cover_upload_failures = 0
+        self.fail_material_upload_filename: str | None = None
         self.imports: dict[str, dict] = {}  # Idempotency-Key -> import body
         self.commands: dict[str, dict] = {}  # Idempotency-Key -> submitted body
         self.answers: list[dict] = []
@@ -155,6 +158,8 @@ class FakePlatform:
                                           "web_url": self.base + "/chat/ws_imported"},
                                   "idempotent_replay": replay}, status=201)
         if path == "/api/v2/materials/uploads":
+            if self.fail_material_upload_filename and body.get("filename") == self.fail_material_upload_filename:
+                return self.fail(422, "invalid_request", "invalid_material", "Simulated upload failure")
             material_id = f"mat_{len(self.materials):022d}"
             key = f"files/1/{len(self.materials)}_{body['filename']}"
             content_type = SERVER_CONTENT_TYPES.get(Path(body["filename"]).suffix, body["content_type"])
@@ -200,6 +205,41 @@ class FakePlatform:
             return self.envelope({"run": self.run(), "answer": {"question_id": body["question_id"]}})
         if path == f"/api/v2/runs/{RUN}/cancel":
             return self.envelope({"run": self.run("cancelled")})
+        if path.startswith("/api/v2/runs/") and path.endswith("/covers/upload"):
+            run_id = path.split("/")[4]
+            if self.cover_upload_failures > 0:
+                self.cover_upload_failures -= 1
+                return self.fail(503, "server_error", "internal_error", retryable=True)
+            ids = body.get("cover_material_ids")
+            if (
+                not isinstance(ids, list)
+                or not ids
+                or not all(isinstance(mid, str) and mid.startswith("mat_") for mid in ids)
+            ):
+                return self.fail(422, "invalid_request", "invalid_cover_material_ids")
+            self.cover_uploads.append((run_id, body))
+            aspects = ("16:9", "3:4", "4:3")
+            dims = {"16:9": (1920, 1080), "3:4": (900, 1200), "4:3": (1200, 900)}
+            candidates = [
+                {
+                    "id": f"cov_{i}",
+                    "aspect": aspects[i % len(aspects)],
+                    "width": dims[aspects[i % len(aspects)]][0],
+                    "height": dims[aspects[i % len(aspects)]][1],
+                    "source": "upload",
+                }
+                for i in range(len(ids))
+            ]
+            selected_by_aspect = {}
+            for row in candidates:
+                selected_by_aspect.setdefault(row["aspect"], row["id"])
+            return self.envelope({
+                "run_id": run_id,
+                "status": "idle",
+                "candidates": candidates,
+                "selected_cover_id": candidates[0]["id"],
+                "selected_covers_by_aspect": selected_by_aspect,
+            })
         return None
 
     def handle(self, method, path, query, headers, body):

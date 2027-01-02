@@ -653,3 +653,55 @@ def test_mcp_answer_strict_legacy_and_new_cards_and_consistent_question_surfaces
     assert single_q.structured_content["data"]["questions"][0]["answer_schema"]["properties"]["language"]["enum"] == ["Chinese", "zh"]
 
 
+def test_covers_write_upload_binds_material_ids_without_retry_and_rejects_urls(platform, monkeypatch):
+    _logged_in(platform)
+    tools = {t.name: t for t in _session(lambda c: c.list_tools(), toolsets={"covers"}).tools}
+    assert "upload" in tools["unfoldx_covers_write"].input_schema["properties"]["method"]["enum"]
+    assert "cover_material_ids" in tools["unfoldx_covers_write"].input_schema["properties"]
+
+    bad_url = _call("unfoldx_covers_write", {
+        "method": "upload",
+        "run_id": RUN,
+        "cover_material_ids": ["https://example.com/cover.jpg?X-Amz-Signature=SECRET_SIG_999"],
+    }, toolsets={"covers"})
+    assert bad_url.is_error and bad_url.structured_content["error"]["code"] == "invalid_arguments"
+    assert "SECRET_SIG_999" not in bad_url.content[0].text and "https://" not in bad_url.content[0].text
+    assert platform.cover_uploads == []
+
+    empty = _call("unfoldx_covers_write", {
+        "method": "upload",
+        "run_id": RUN,
+        "cover_material_ids": [],
+    }, toolsets={"covers"})
+    assert empty.is_error and empty.structured_content["error"]["code"] == "invalid_arguments"
+
+    ok = _call("unfoldx_covers_write", {
+        "method": "upload",
+        "run_id": RUN,
+        "cover_material_ids": ["mat_0001", "mat_0002"],
+    }, toolsets={"covers"})
+    assert ok.is_error is False, ok.structured_content
+    assert ok.structured_content["data"]["selected_covers_by_aspect"] == {"16:9": "cov_0", "3:4": "cov_1"}
+    assert platform.cover_uploads[-1] == (RUN, {"cover_material_ids": ["mat_0001", "mat_0002"]})
+
+    from unfoldx_cli import api
+    monkeypatch.setattr(api.time, "sleep", lambda _: None)
+    platform.cover_upload_failures = 1
+    before = len([req for req in platform.requests if req[0] == "POST" and req[1] == f"/api/v2/runs/{RUN}/covers/upload"])
+    failed = _call("unfoldx_covers_write", {
+        "method": "upload",
+        "run_id": RUN,
+        "cover_material_ids": ["mat_0003"],
+    }, toolsets={"covers"})
+    assert failed.is_error and failed.structured_content["error"]["code"] == "internal_error"
+    after = len([req for req in platform.requests if req[0] == "POST" and req[1] == f"/api/v2/runs/{RUN}/covers/upload"])
+    assert after - before == 1
+
+    refused = _call("unfoldx_covers_write", {
+        "method": "upload",
+        "run_id": RUN,
+        "cover_material_ids": ["mat_0001"],
+    }, toolsets={"covers"}, read_only=True)
+    assert refused.is_error and refused.structured_content["error"]["code"] == "tool_disabled"
+
+

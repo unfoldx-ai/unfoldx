@@ -207,7 +207,12 @@ OPERATIONS = {
     for method, op in methods.items()
     if isinstance(op, dict)
 }
-CLI_OPERATIONS = {name: entry for name, entry in OPERATIONS.items() if "x-cli" in entry[2]}
+_CUSTOM_CLI_OPERATIONS = {"covers_upload"}
+CLI_OPERATIONS = {
+    name: entry
+    for name, entry in OPERATIONS.items()
+    if "x-cli" in entry[2] and name not in _CUSTOM_CLI_OPERATIONS
+}
 
 
 def parameters(op):

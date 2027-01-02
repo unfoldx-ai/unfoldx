@@ -145,8 +145,15 @@ existing tokens do not silently gain new permissions.
   approve production. To use auditions, include `speech_preview_jobs` in the storyboard answer.
 - `covers generate RUN --command-id ID --platform douyin --headline TEXT --labels '["A","C"]' --yes` makes one cover
   per layout in `labels` (1–3 of A 大字标题, B 主体特写, C 图解对比) at the catalog `credits_each`, within credential
-  limits. `covers status RUN` returns actual candidates; `covers select RUN --cover-id ID` chooses one. Cover cards
-  can also be answered using their `answer_schema`, with both `runs:answer` and `covers:write` scopes.
+  limits. `covers upload RUN --file PATH [--file PATH]… [--material-id MAT]…` attaches one or more local cover images
+  or already-uploaded ready image materials (`mat_…`; URLs are not accepted) to an existing finished film (scope
+  `covers:write`, no automatic retry): it validates all local paths and IDs upfront, uploads every local file to a ready
+  material first, and submits one atomic batch. The first image of each displayed publish aspect (`3:4`, `4:3`, `16:9`,
+  after EXIF rotation) becomes the shared choice for that aspect (`selected_covers_by_aspect`), leaving unprovided
+  aspects unchanged; square and `9:16` images are refused. It never generates covers, charges credits, publishes,
+  rebuilds video, or creates a duplicate work. `covers status RUN` returns actual candidates and selections;
+  `covers select RUN --cover-id ID` chooses one. Cover cards can also be answered using their `answer_schema`, with both
+  `runs:answer` and `covers:write` scopes.
 - `shares create RUN --yes` explicitly publishes a public link; `shares revoke RUN --yes` withdraws the workspace's
   owner shares so an earlier version cannot become public accidentally. `shares show RUN` is read-only.
 - `brands list/create/update`, `brand-assets create/update` manage existing brand entitlement.

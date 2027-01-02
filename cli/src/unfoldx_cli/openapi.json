@@ -2547,6 +2547,93 @@
         }
       }
     },
+    "/v2/runs/{run_id}/covers/upload": {
+      "post": {
+        "operationId": "covers_upload",
+        "summary": "Attach ready image materials as covers of an existing finished film.",
+        "description": "Attach your ready image materials in one batch. The first image of each displayed aspect (3:4, 4:3 or 16:9, after EXIF rotation) becomes the shared choice for that aspect. Other choices stay unchanged. Square and 9:16 images are refused. Reusing a material does not add another candidate. No generation, charge or publication. Returns the same state as GET covers. Status describes generation, so it can remain idle after an upload.",
+        "x-cli": [
+          "covers",
+          "upload"
+        ],
+        "x-scope": "covers:write",
+        "x-idempotent": false,
+        "x-destructive": false,
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "schema": {
+                      "const": "unfoldx.v2"
+                    },
+                    "ok": {
+                      "const": true
+                    },
+                    "request_id": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/CoverState"
+                    }
+                  },
+                  "required": [
+                    "schema",
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "cover_material_ids": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 8,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "string",
+                      "pattern": "^mat_[A-Za-z0-9_-]{1,28}$"
+                    }
+                  }
+                },
+                "required": [
+                  "cover_material_ids"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
     "/v2/runs/{run_id}/covers/select": {
       "post": {
         "operationId": "cover_select",
@@ -6860,6 +6947,36 @@
           "url"
         ]
       },
+      "CoverCandidate": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "aspect": {
+            "type": "string"
+          },
+          "width": {
+            "type": "integer"
+          },
+          "height": {
+            "type": "integer"
+          },
+          "source": {
+            "type": "string"
+          },
+          "platform": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
       "CoverState": {
         "type": "object",
         "properties": {
@@ -6871,8 +6988,9 @@
           },
           "candidates": {
             "type": "array",
+            "description": "Generated and uploaded covers, including earlier choices, without storage URLs. Use id to select a cover.",
             "items": {
-              "type": "object"
+              "$ref": "#/components/schemas/CoverCandidate"
             }
           },
           "selected_cover_id": {
@@ -6883,6 +7001,22 @@
           },
           "job_id": {
             "type": "string"
+          },
+          "selected_covers_by_aspect": {
+            "type": "object",
+            "description": "Chosen shared candidate ID for each publish aspect that has a selection.",
+            "properties": {
+              "3:4": {
+                "type": "string"
+              },
+              "4:3": {
+                "type": "string"
+              },
+              "16:9": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
           }
         },
         "required": [
@@ -7614,10 +7748,11 @@
     },
     "unfoldx_covers_write": {
       "toolset": "covers",
-      "description": "Generate covers for a run (held against the key's budget) or select one.",
+      "description": "Generate covers for a run (held against the key's budget), select one, or attach uploaded cover materials.",
       "operations": {
         "generate": "covers_generate",
-        "select": "cover_select"
+        "select": "cover_select",
+        "upload": "covers_upload"
       }
     },
     "unfoldx_speech_get": {

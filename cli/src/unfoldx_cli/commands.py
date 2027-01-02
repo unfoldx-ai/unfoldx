@@ -229,6 +229,104 @@ def cmd_materials_upload(args, client: ApiClient, emit: Emitter) -> int:
     return EXIT_OK
 
 
+_COVER_MATERIAL_ID_RE = re.compile(r"^mat_[A-Za-z0-9_-]{1,28}$")
+_MAX_COVER_UPLOAD_BATCH = 8
+_COVER_IMAGE_SUFFIXES = frozenset({".jpg", ".jpeg", ".png", ".webp"})
+
+
+def _is_supported_cover_header(head: bytes) -> bool:
+    return (
+        head.startswith(b"\xff\xd8\xff")
+        or head.startswith(b"\x89PNG\r\n\x1a\n")
+        or (len(head) >= 12 and head[:4] == b"RIFF" and head[8:12] == b"WEBP")
+    )
+
+
+def _validate_cover_file(raw: str) -> None:
+    if "://" in raw:
+        raise UnfoldxError(
+            "usage",
+            "URLs are not accepted for --file; pass a local JPG, PNG, or WebP file path.",
+            code="invalid_arguments",
+        )
+    path = Path(raw)
+    if not path.is_file():
+        raise UnfoldxError("usage", f"No such file: {path}", code="missing_file")
+    if path.suffix.lower() not in _COVER_IMAGE_SUFFIXES:
+        raise UnfoldxError(
+            "usage",
+            f"Unsupported cover image type for {path.name}: expected JPG, PNG, or WebP.",
+            code="invalid_cover_type",
+        )
+    try:
+        with path.open("rb") as fh:
+            head = fh.read(16)
+    except OSError:
+        raise UnfoldxError("usage", f"Cannot read file: {path}", code="unreadable_file") from None
+    if not head:
+        raise UnfoldxError("usage", f"Cover file is empty: {path}", code="empty_file")
+    if not _is_supported_cover_header(head):
+        raise UnfoldxError(
+            "usage",
+            f"Unsupported cover image format for {path.name}: expected JPG, PNG, or WebP.",
+            code="invalid_cover_type",
+        )
+
+
+def cmd_covers_upload(args, client: ApiClient, emit: Emitter) -> int:
+    entries: list[tuple[str, str]] = list(getattr(args, "cover_inputs", None) or [])
+    if not entries:
+        entries = [("file", item) for item in (args.file or [])] + [
+            ("material_id", item) for item in (args.material_id or [])
+        ]
+    if not entries:
+        raise UnfoldxError("usage", "Pass at least one --file PATH or --material-id MAT.", code="invalid_arguments")
+    if len(entries) > _MAX_COVER_UPLOAD_BATCH:
+        raise UnfoldxError(
+            "usage",
+            f"At most {_MAX_COVER_UPLOAD_BATCH} covers can be uploaded in one batch.",
+            code="invalid_arguments",
+        )
+
+    seen_material_ids: set[str] = set()
+    for kind, raw in entries:
+        if kind == "material_id":
+            if not _COVER_MATERIAL_ID_RE.fullmatch(raw):
+                raise UnfoldxError(
+                    "usage",
+                    "Invalid --material-id: expected an owned material ID matching mat_... (URLs are not accepted).",
+                    code="invalid_arguments",
+                )
+            if raw in seen_material_ids:
+                raise UnfoldxError("usage", "Duplicate --material-id values are not allowed.", code="invalid_arguments")
+            seen_material_ids.add(raw)
+        else:
+            _validate_cover_file(raw)
+
+    cover_material_ids: list[str] = []
+    for kind, raw in entries:
+        if kind == "material_id":
+            cover_material_ids.append(raw)
+        else:
+            path = Path(raw)
+            material = upload_material(client, path)
+            if material.get("state") != "ready" or not material.get("material_id"):
+                raise UnfoldxError(
+                    "invalid_request",
+                    f"Material upload for {path.name} did not become ready.",
+                    code="material_not_ready",
+                )
+            cover_material_ids.append(material["material_id"])
+
+    result = client.post(
+        f"/v2/runs/{quote(args.run_id)}/covers/upload",
+        {"cover_material_ids": cover_material_ids},
+        retries=0,
+    )
+    emit.result(result)
+    return EXIT_OK
+
+
 def cmd_works_import(args, client: ApiClient, emit: Emitter) -> int:
     body = {"video_material_id": args.video, "cover_material_ids": args.cover, "subtitle_material_id": args.subtitle,
             "title": args.title, "description": args.description}

@@ -19,6 +19,20 @@ class Parser(argparse.ArgumentParser):
         raise UnfoldxError("usage", message, code="invalid_arguments")
 
 
+class _AppendCoverInput(argparse.Action):
+    def __init__(self, option_strings, dest, *, kind: str, **kwargs):
+        self.kind = kind
+        super().__init__(option_strings, dest, **kwargs)
+
+    def __call__(self, parser, namespace, values, option_string=None):
+        items = list(getattr(namespace, "cover_inputs", None) or [])
+        items.append((self.kind, values))
+        setattr(namespace, "cover_inputs", items)
+        bucket = list(getattr(namespace, self.dest, None) or [])
+        bucket.append(values)
+        setattr(namespace, self.dest, bucket)
+
+
 def _positive_number(value):
     number = float(value)
     if not math.isfinite(number) or number <= 0:
@@ -163,6 +177,25 @@ def build_parser() -> argparse.ArgumentParser:
     imported.add_argument('--description', help='work description')
     imported.add_argument('--command-id', help='idempotency key to use (default: remembered per request)')
     imported.add_argument('--new', action='store_true', help='import again even if this request ran before')
+    covers_upload = groups['covers'].add_parser(
+        'upload',
+        parents=[common],
+        help='attach local cover images or ready cover materials to an existing finished film',
+    )
+    covers_upload.add_argument('run_id', help='run id (run_…) of an existing finished film')
+    covers_upload.add_argument(
+        '--file',
+        action=_AppendCoverInput,
+        kind='file',
+        help='local cover image path to upload as material first (repeatable; JPG/PNG/WebP, 3:4, 4:3 or 16:9)',
+    )
+    covers_upload.add_argument(
+        '--material-id',
+        action=_AppendCoverInput,
+        kind='material_id',
+        dest='material_id',
+        help='owned ready cover image material id (mat_…; repeatable; URLs are not accepted)',
+    )
     return parser
 
 
@@ -186,6 +219,7 @@ _WRITES = {
     ("runs", "cancel"): commands.cmd_runs_cancel,
     ("materials", "upload"): commands.cmd_materials_upload,
     ("works", "import"): commands.cmd_works_import,
+    ("covers", "upload"): commands.cmd_covers_upload,
 }
 
 

@@ -73,6 +73,13 @@ def _call(fetch: Callable[[ApiClient], dict]) -> CallToolResult:
                                        code="file_error"))
 
 
+def _safe_schema_error(exc: SchemaError) -> str:
+    if isinstance(exc.instance, str) and ("://" in exc.instance or "?" in exc.instance):
+        path = ".".join(str(p) for p in exc.absolute_path) or "arguments"
+        return f"Invalid value for {path}: does not match the expected format."
+    return exc.message
+
+
 def _tool_error(exc: UnfoldxError) -> CallToolResult:
     envelope = redact({"schema": SCHEMA, "ok": False, "error": tag_site_links(exc.to_payload(), MCP_CAMPAIGN)})
     return CallToolResult(is_error=True, structured_content=envelope,
@@ -122,7 +129,7 @@ class UnfoldxServer(MCPServer):
                     Draft202012Validator(offered[name].input_schema).validate(arguments)
                 result = await super().call_tool(name, arguments, context)
         except SchemaError as exc:
-            return _tool_error(UnfoldxError('invalid_request', exc.message, code='invalid_arguments'))
+            return _tool_error(UnfoldxError('invalid_request', _safe_schema_error(exc), code='invalid_arguments'))
         except UnexpectedToolError:
             return _tool_error(UnfoldxError('server_error', 'The tool could not complete. Preserve the command id and retry the status query.', code='tool_failed'))
         except ToolError as exc:

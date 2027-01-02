@@ -70,7 +70,7 @@ Add domains with `--toolsets core,works,…`, or `--toolsets all`:
 | --- | --- |
 | `works` | `unfoldx_works` (`method`: list, get, exports, publications), `unfoldx_work_import` |
 | `shares` | `unfoldx_share_get`, `unfoldx_share_write` (`method`: create, revoke) |
-| `covers` | `unfoldx_covers_get`, `unfoldx_covers_write` (`method`: generate, select) |
+| `covers` | `unfoldx_covers_get`, `unfoldx_covers_write` (`method`: generate, select, upload) |
 | `speech` | `unfoldx_speech_get`, `unfoldx_speech_preview` |
 | `settings` | `unfoldx_settings_get`, `unfoldx_settings_update` (`method`: preferences, pronunciations) |
 | `brands` | `unfoldx_brands_get`, `unfoldx_brand_write` (`method`: create, update, asset_create, asset_update) |
