@@ -274,11 +274,7 @@ def _validate_cover_file(raw: str) -> None:
 
 
 def cmd_covers_upload(args, client: ApiClient, emit: Emitter) -> int:
-    entries: list[tuple[str, str]] = list(getattr(args, "cover_inputs", None) or [])
-    if not entries:
-        entries = [("file", item) for item in (args.file or [])] + [
-            ("material_id", item) for item in (args.material_id or [])
-        ]
+    entries: list[tuple[str, str]] = list(args.cover_inputs or [])
     if not entries:
         raise UnfoldxError("usage", "Pass at least one --file PATH or --material-id MAT.", code="invalid_arguments")
     if len(entries) > _MAX_COVER_UPLOAD_BATCH:

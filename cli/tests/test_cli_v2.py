@@ -313,6 +313,11 @@ def test_covers_upload_uploads_local_files_then_binds_once(cli, platform, tmp_pa
     assert data["run_id"] == RUN
     assert len(data["candidates"]) == 3
     assert data["selected_covers_by_aspect"] == {"16:9": "cov_0", "3:4": "cov_1", "4:3": "cov_2"}
+    post_paths = [path for method, path, _ in platform.requests if method == "POST"]
+    assert f"/api/v2/runs/{RUN}/covers" not in post_paths
+    assert "/api/v2/runs" not in post_paths
+    assert "/api/v2/works/imports" not in post_paths
+    assert "/api/v2/publish-intents" not in post_paths
 
 
 def test_covers_upload_accepts_material_ids_and_preserves_mixed_order(cli, platform, tmp_path):

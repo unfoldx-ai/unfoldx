@@ -25,12 +25,9 @@ class _AppendCoverInput(argparse.Action):
         super().__init__(option_strings, dest, **kwargs)
 
     def __call__(self, parser, namespace, values, option_string=None):
-        items = list(getattr(namespace, "cover_inputs", None) or [])
+        items = list(getattr(namespace, self.dest, None) or [])
         items.append((self.kind, values))
-        setattr(namespace, "cover_inputs", items)
-        bucket = list(getattr(namespace, self.dest, None) or [])
-        bucket.append(values)
-        setattr(namespace, self.dest, bucket)
+        setattr(namespace, self.dest, items)
 
 
 def _positive_number(value):
@@ -187,13 +184,16 @@ def build_parser() -> argparse.ArgumentParser:
         '--file',
         action=_AppendCoverInput,
         kind='file',
+        dest='cover_inputs',
+        metavar='PATH',
         help='local cover image path to upload as material first (repeatable; JPG/PNG/WebP, 3:4, 4:3 or 16:9)',
     )
     covers_upload.add_argument(
         '--material-id',
         action=_AppendCoverInput,
         kind='material_id',
-        dest='material_id',
+        dest='cover_inputs',
+        metavar='MAT',
         help='owned ready cover image material id (mat_…; repeatable; URLs are not accepted)',
     )
     return parser
