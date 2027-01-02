@@ -178,6 +178,11 @@ def build_parser() -> argparse.ArgumentParser:
         'upload',
         parents=[common],
         help='attach local cover images or ready cover materials to an existing finished film',
+        description=(
+            'Attach local cover images or owned ready cover materials to an existing finished film. '
+            'Existing --material-id requires covers:write; uploading local --file inputs also requires '
+            'materials:write. Querying cover state with `covers status` requires runs:read.'
+        ),
     )
     covers_upload.add_argument('run_id', help='run id (run_…) of an existing finished film')
     covers_upload.add_argument(

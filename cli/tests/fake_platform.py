@@ -45,7 +45,10 @@ class FakePlatform:
         self.objects: dict[str, bytes] = {}  # what was posted to the fake OSS endpoint
         self.cover_uploads: list[tuple[str, dict]] = []
         self.cover_upload_failures = 0
+        self.cover_upload_error: tuple[int, str, str, str] | None = None
         self.fail_material_upload_filename: str | None = None
+        self.fail_oss_upload_index: int | None = None
+        self.oss_upload_count = 0
         self.imports: dict[str, dict] = {}  # Idempotency-Key -> import body
         self.commands: dict[str, dict] = {}  # Idempotency-Key -> submitted body
         self.answers: list[dict] = []
@@ -210,6 +213,9 @@ class FakePlatform:
             if self.cover_upload_failures > 0:
                 self.cover_upload_failures -= 1
                 return self.fail(503, "server_error", "internal_error", retryable=True)
+            if self.cover_upload_error is not None:
+                status, err_type, err_code, err_msg = self.cover_upload_error
+                return self.fail(status, err_type, err_code, err_msg)
             ids = body.get("cover_material_ids")
             if (
                 not isinstance(ids, list)
@@ -269,6 +275,9 @@ class FakePlatform:
             self.file_requests += 1
             return (403, b"expired") if self.signed_url_expired else (200, FILM)
         if path == "/oss" and method == "POST":
+            self.oss_upload_count += 1
+            if self.fail_oss_upload_index is not None and self.oss_upload_count == self.fail_oss_upload_index:
+                return 503, b"<Error><Code>ServiceUnavailable</Code></Error>"
             parts = _multipart(headers, body)
             fields = {name: payload for name, (payload, _) in parts.items()}
             if parts["file"][1] != fields["Content-Type"].decode():
@@ -375,6 +384,18 @@ class FakePlatform:
             return self.envelope({"run_id": RUN, "workspace_id": "ws_abc123", "message": "视频已交付", "state": "completed", "ready": True, "title": "量子纠缠一分钟",
                                   "artifacts": [{"artifact_id": f"{RUN}.video", "role": "video",
                                                  "filename": "abc123.mp4"}]})
+        if path == f"/api/v2/runs/{RUN}/covers" and method == "GET":
+            return self.envelope({
+                "run_id": RUN,
+                "status": "idle",
+                "candidates": [
+                    {"id": "cov_0", "aspect": "16:9", "width": 1920, "height": 1080, "source": "upload"},
+                    {"id": "cov_1", "aspect": "3:4", "width": 1080, "height": 1440, "source": "upload"},
+                    {"id": "cov_2", "aspect": "4:3", "width": 1440, "height": 1080, "source": "upload"},
+                ],
+                "selected_cover_id": "cov_0",
+                "selected_covers_by_aspect": {"16:9": "cov_0", "3:4": "cov_1", "4:3": "cov_2"},
+            })
         if path == f"/api/v2/artifacts/{RUN}.video/access" and method == "POST":
             return self.envelope({"artifact_id": f"{RUN}.video", "url": self.base + "/files/final.mp4?sig=1",
                                   "filename": "abc123.mp4", "expires_at": "2026-11-04T12:00:00Z", "expires_in": 3600})

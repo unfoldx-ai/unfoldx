@@ -405,12 +405,39 @@ def test_covers_upload_aborts_if_any_material_upload_fails(cli, platform, tmp_pa
     second = tmp_path / "b.jpg"
     first.write_bytes(b"\xff\xd8\xff\xe0\x00\x10JFIF a")
     second.write_bytes(b"\xff\xd8\xff\xe0\x00\x10JFIF b")
-    platform.fail_material_upload_filename = "b.jpg"
+    platform.fail_oss_upload_index = 2
 
     code, out, _ = cli("covers", "upload", RUN, "--file", str(first), "--file", str(second))
-    assert code != 0 and out["error"]["code"] == "invalid_material", out
+    assert code != 0 and out["error"]["code"] == "upload_rejected", out
     assert len(platform.objects) == 1
     assert platform.cover_uploads == []
+    details = out["error"]["details"]
+    assert details["failed_file"] == str(second)
+    assert details["covers_changed"] is False
+    assert details["uploaded_materials"] == [{"file": str(first), "material_id": "mat_0000000000000000000000"}]
+    assert "b.jpg" in out["error"]["message"]
+    assert "mat_0000000000000000000000" in out["error"]["message"]
+    assert "No covers were changed" in out["error"]["message"]
+
+
+def test_covers_upload_bind_failure_reports_saved_materials_and_change_state(cli, platform, tmp_path):
+    _login(cli)
+    first = tmp_path / "wide.jpg"
+    second = tmp_path / "square.jpg"
+    first.write_bytes(b"\xff\xd8\xff\xe0\x00\x10JFIF wide")
+    second.write_bytes(b"\xff\xd8\xff\xe0\x00\x10JFIF square")
+    platform.cover_upload_error = (422, "invalid_request", "square_cover", "Square cover mat_0000000000000000000001 refused")
+
+    code, out, _ = cli("covers", "upload", RUN, "--file", str(first), "--file", str(second))
+    assert code == 5 and out["error"]["code"] == "square_cover", out
+    details = out["error"]["details"]
+    assert details["covers_changed"] is False
+    assert details["uploaded_materials"] == [
+        {"file": str(first), "material_id": "mat_0000000000000000000000"},
+        {"file": str(second), "material_id": "mat_0000000000000000000001"},
+    ]
+    assert "wide.jpg" in out["error"]["message"] and "square.jpg" in out["error"]["message"]
+    assert "No covers were changed" in out["error"]["message"]
 
 
 def test_covers_upload_never_retries_bind_request(cli, platform, monkeypatch):
@@ -421,8 +448,53 @@ def test_covers_upload_never_retries_bind_request(cli, platform, monkeypatch):
 
     code, out, _ = cli("covers", "upload", RUN, "--material-id", "mat_0001")
     assert code != 0 and out["error"]["code"] == "internal_error", out
+    assert out["error"]["details"]["covers_changed"] == "unknown"
+    assert "unknown" in out["error"]["message"].lower()
     bind_calls = [req for req in platform.requests if req[0] == "POST" and req[1] == f"/api/v2/runs/{RUN}/covers/upload"]
     assert len(bind_calls) == 1
+
+
+def test_covers_human_terminal_output_shows_selected_by_aspect_and_candidates(cli, platform, tmp_path, monkeypatch, capsys):
+    import sys
+    from unfoldx_cli import main
+    _login(cli)
+    monkeypatch.setenv("UNFOLDX_LANG", "zh")
+    monkeypatch.setattr(sys.stdout, "isatty", lambda: True)
+
+    paths = []
+    for name, body in (
+        ("wide.jpg", b"\xff\xd8\xff\xe0\x00\x10JFIF wide"),
+        ("tall.png", b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR tall"),
+        ("card.webp", b"RIFF\x24\x00\x00\x00WEBPVP8  card"),
+    ):
+        p = tmp_path / name
+        p.write_bytes(body)
+        paths.append(p)
+
+    code = main.main(["covers", "upload", RUN, "--file", str(paths[0]), "--file", str(paths[1]), "--file", str(paths[2])])
+    assert code == 0
+    upload_out = capsys.readouterr().out
+    assert RUN in upload_out
+    assert "16:9=cov_0" in upload_out and "3:4=cov_1" in upload_out and "4:3=cov_2" in upload_out
+    assert "cov_0" in upload_out and "cov_1" in upload_out and "cov_2" in upload_out
+
+    code = main.main(["covers", "status", RUN])
+    assert code == 0
+    status_out = capsys.readouterr().out
+    assert "16:9=cov_0" in status_out and "3:4=cov_1" in status_out and "4:3=cov_2" in status_out
+    assert "1920x1080" in status_out and "1080x1440" in status_out and "1440x1080" in status_out
+
+
+def test_covers_upload_help_documents_separate_scopes(capsys):
+    import pytest
+    from unfoldx_cli import main
+    with pytest.raises(SystemExit) as exc:
+        main.build_parser().parse_args(["covers", "upload", "--help"])
+    assert exc.value.code == 0
+    help_text = capsys.readouterr().out
+    assert "covers:write" in help_text
+    assert "materials:write" in help_text
+    assert "runs:read" in help_text
 
 
 def test_explicit_command_file_retry_reuses_upload(cli, platform, tmp_path):

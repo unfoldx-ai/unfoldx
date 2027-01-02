@@ -300,25 +300,70 @@ def cmd_covers_upload(args, client: ApiClient, emit: Emitter) -> int:
             _validate_cover_file(raw)
 
     cover_material_ids: list[str] = []
+    uploaded: list[dict[str, str]] = []
     for kind, raw in entries:
         if kind == "material_id":
             cover_material_ids.append(raw)
         else:
             path = Path(raw)
-            material = upload_material(client, path)
-            if material.get("state") != "ready" or not material.get("material_id"):
-                raise UnfoldxError(
-                    "invalid_request",
-                    f"Material upload for {path.name} did not become ready.",
-                    code="material_not_ready",
+            try:
+                material = upload_material(client, path)
+                if material.get("state") != "ready" or not material.get("material_id"):
+                    raise UnfoldxError(
+                        "invalid_request",
+                        f"Material upload for {path.name} did not become ready.",
+                        code="material_not_ready",
+                    )
+            except UnfoldxError as exc:
+                details = dict(exc.details or {})
+                details["failed_file"] = str(path)
+                details["uploaded_materials"] = uploaded
+                details["covers_changed"] = False
+                exc.details = details
+                saved_note = (
+                    " Already uploaded (reuse via --material-id): "
+                    + ", ".join(f"{item['file']} -> {item['material_id']}" for item in uploaded)
+                    + "."
+                    if uploaded
+                    else ""
                 )
-            cover_material_ids.append(material["material_id"])
+                exc.message = (
+                    f"Failed to upload {path.name}: {exc.message} "
+                    f"No covers were changed on {args.run_id}.{saved_note}"
+                )
+                raise
+            material_id = material["material_id"]
+            uploaded.append({"file": str(path), "material_id": material_id})
+            cover_material_ids.append(material_id)
 
-    result = client.post(
-        f"/v2/runs/{quote(args.run_id)}/covers/upload",
-        {"cover_material_ids": cover_material_ids},
-        retries=0,
-    )
+    try:
+        result = client.post(
+            f"/v2/runs/{quote(args.run_id)}/covers/upload",
+            {"cover_material_ids": cover_material_ids},
+            retries=0,
+        )
+    except UnfoldxError as exc:
+        unknown_outcome = exc.type in ("timeout", "environment", "server_error")
+        covers_changed = "unknown" if unknown_outcome else False
+        details = dict(exc.details or {})
+        if uploaded:
+            details["uploaded_materials"] = uploaded
+        details["covers_changed"] = covers_changed
+        exc.details = details
+        status_note = (
+            f"Cover state on {args.run_id} is unknown; run `unfoldx covers status {args.run_id}` before retrying."
+            if unknown_outcome
+            else f"No covers were changed on {args.run_id}."
+        )
+        saved_note = (
+            " Uploaded materials (reuse via --material-id): "
+            + ", ".join(f"{item['file']} -> {item['material_id']}" for item in uploaded)
+            + "."
+            if uploaded
+            else ""
+        )
+        exc.message = f"{exc.message} {status_note}{saved_note}"
+        raise
     emit.result(result)
     return EXIT_OK
 

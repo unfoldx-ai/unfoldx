@@ -146,9 +146,12 @@ existing tokens do not silently gain new permissions.
 - `covers generate RUN --command-id ID --platform douyin --headline TEXT --labels '["A","C"]' --yes` makes one cover
   per layout in `labels` (1–3 of A 大字标题, B 主体特写, C 图解对比) at the catalog `credits_each`, within credential
   limits. `covers upload RUN --file PATH [--file PATH]… [--material-id MAT]…` attaches one or more local cover images
-  or already-uploaded ready image materials (`mat_…`; URLs are not accepted) to an existing finished film (scope
-  `covers:write`, no automatic retry): it validates all local paths and IDs upfront, uploads every local file to a ready
-  material first, and submits one atomic batch. The first image of each displayed publish aspect (`3:4`, `4:3`, `16:9`,
+  or already-uploaded ready image materials (`mat_…`; URLs are not accepted) to an existing finished film (no automatic
+  retry). Existing `--material-id` inputs require `covers:write`; passing local `--file` inputs also requires
+  `materials:write`; querying with `covers status RUN` requires `runs:read`. The CLI validates all local paths and IDs
+  upfront, preserves argument order when mixing `--file` and `--material-id`, uploads every local file to a ready
+  material first, and submits one atomic batch (reporting already-uploaded reusable `material_id`s and whether covers
+  changed on any failure). The first image of each displayed publish aspect (`3:4`, `4:3`, `16:9`,
   after EXIF rotation) becomes the shared choice for that aspect (`selected_covers_by_aspect`), leaving unprovided
   aspects unchanged; square and `9:16` images are refused. It never generates covers, charges credits, publishes,
   rebuilds video, or creates a duplicate work. `covers status RUN` returns actual candidates and selections;

@@ -668,6 +668,36 @@ def test_covers_write_upload_binds_material_ids_without_retry_and_rejects_urls(p
     assert "SECRET_SIG_999" not in bad_url.content[0].text and "https://" not in bad_url.content[0].text
     assert platform.cover_uploads == []
 
+    dup_urls = _call("unfoldx_covers_write", {
+        "method": "upload",
+        "run_id": RUN,
+        "cover_material_ids": [
+            "https://example.com/cover.jpg?X-Amz-Signature=DUP_SIG_111",
+            "https://example.com/cover.jpg?X-Amz-Signature=DUP_SIG_111",
+        ],
+    }, toolsets={"covers"})
+    assert dup_urls.is_error and dup_urls.structured_content["error"]["code"] == "invalid_arguments"
+    for text in (dup_urls.content[0].text, json.dumps(dup_urls.structured_content)):
+        assert "DUP_SIG_111" not in text and "https://" not in text and "X-Amz-Signature" not in text
+
+    too_many_urls = _call("unfoldx_covers_write", {
+        "method": "upload",
+        "run_id": RUN,
+        "cover_material_ids": [f"https://example.com/c{i}.jpg?token=MANY_SIG_{i}" for i in range(9)],
+    }, toolsets={"covers"})
+    assert too_many_urls.is_error and too_many_urls.structured_content["error"]["code"] == "invalid_arguments"
+    for text in (too_many_urls.content[0].text, json.dumps(too_many_urls.structured_content)):
+        assert "MANY_SIG_" not in text and "https://" not in text and "token=" not in text
+
+    wrong_type_url = _call("unfoldx_covers_write", {
+        "method": "upload",
+        "run_id": RUN,
+        "cover_material_ids": "https://example.com/c.jpg?sig=TYPE_SIG_777",
+    }, toolsets={"covers"})
+    assert wrong_type_url.is_error and wrong_type_url.structured_content["error"]["code"] == "invalid_arguments"
+    for text in (wrong_type_url.content[0].text, json.dumps(wrong_type_url.structured_content)):
+        assert "TYPE_SIG_777" not in text and "https://" not in text and "sig=" not in text
+
     empty = _call("unfoldx_covers_write", {
         "method": "upload",
         "run_id": RUN,
