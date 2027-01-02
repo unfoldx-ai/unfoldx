@@ -86,8 +86,8 @@ Add domains with `--toolsets core,works,…`, or `--toolsets all`:
 to generate a one-time handoff link for the user's browser extension rather than server-side auto-posting.
 
 JSON Schema validation uses jsonschema; the standard JSON loader reads the sole packaged OpenAPI contract.
-The SDK is pinned (`mcp==2.3.0`) and is a dependency of this package only; the CLI stays
-stdlib-only. Tests: `cd mcp && uv run pytest tests`.
+The SDK is pinned (`mcp==2.3.0`) and is a dependency of this package only; the CLI keeps a minimal
+dependency footprint (stdlib HTTP with Pillow for local cover preflight). Tests: `cd mcp && uv run pytest tests`.
 
 
 ## Resource tools

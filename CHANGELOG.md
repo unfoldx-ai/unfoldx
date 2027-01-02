@@ -1,9 +1,10 @@
 # Changelog
 
-## 0.11.6 (unreleased)
+## 0.11.6
 
-- **Upload film covers** — `unfoldx covers upload RUN --file PATH… [--material-id MAT…]` validates all local paths and material IDs upfront, uploads local cover images to ready materials via `upload_material`, and atomically attaches them with `POST /v2/runs/{run_id}/covers/upload` (`covers:write`, no automatic retry). Auto-selects each uploaded publish aspect (`3:4`, `4:3`, `16:9`) via `selected_covers_by_aspect` without generating, spending credits, publishing, rebuilding video, or duplicating the work.
-- **API contract & MCP** — synced `covers_upload`, `CoverCandidate`, and `CoverState.selected_covers_by_aspect` from the platform contract, exposed `unfoldx_covers_write(method="upload")` in the `covers` toolset, and pinned `unfoldx-mcp` 0.11.6 to `unfoldx` 0.11.6.
+- **Upload film covers** — `unfoldx covers upload RUN --file PATH… [--material-id MAT…]` validates all local paths, cover image formats, displayed dimensions and EXIF orientations (rejecting unreadable, square `square_cover`, and 9:16 `publish_cover_required` images before any upload) and material IDs upfront, preserves mixed argument order, uploads local cover images to ready materials via `upload_material`, and atomically attaches them with `POST /v2/runs/{run_id}/covers/upload` (`covers:write`, no automatic retry; `--file` also requires `materials:write`). Auto-selects each uploaded publish aspect (`3:4`, `4:3`, `16:9`) via `selected_covers_by_aspect` without generating, spending credits, publishing, rebuilding video, or duplicating the work.
+- **Dependencies** — `unfoldx` now depends on `pillow>=10` (lazy-imported only for local `--file` cover preflight); HTTP transport remains stdlib-only.
+- **API contract & MCP** — synced `covers_upload`, `CoverCandidate`, and `CoverState.selected_covers_by_aspect` from the platform contract, exposed `unfoldx_covers_write(method="upload")` in the `covers` toolset (redacting URLs/signatures in schema errors), and pinned `unfoldx-mcp` 0.11.6 to `unfoldx` 0.11.6.
 - **Entry links** — the English README, PyPI pages, MCP Registry entry and bundled skill now point to `unfoldx.ai`; the new `README.zh-CN.md` points to `xiaokaiwu.com`.
 
 ## 0.11.5

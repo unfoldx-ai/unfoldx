@@ -37,7 +37,7 @@ If the browser does not open, use the link and code printed in the terminal. Pre
 - **Full resource control**: manage materials, audition speech pronunciations, generate and select covers, and inspect daily credits.
 - **You approve the spending**: a run that would exceed the key's budget waits for your confirmation on the web.
 
-This repository holds thin clients and the open API contract: a zero-dependency CLI (`unfoldx`), a stdio MCP server (`unfoldx-mcp`), and portable Agent Skills (`SKILL.md`). No engine internals.
+This repository holds thin clients and the open API contract: a lightweight CLI (`unfoldx`), a stdio MCP server (`unfoldx-mcp`), and portable Agent Skills (`SKILL.md`). No engine internals.
 
 ## Manual Installation
 
@@ -105,7 +105,7 @@ skillhub install unfoldx
 
 The CLI and MCP server talk to production (`https://api.unfoldx.ai/api`) by default; set `UNFOLDX_API_BASE=https://dev.unfoldx.ai/api` for the development site. Logins are stored per API base, so after upgrading from 0.6.x (which defaulted to the development site) run `unfoldx login` again, and unset any `UNFOLDX_TOKEN` issued by the development site.
 
-The public contract lives in `cli/src/unfoldx_cli/openapi.json` and is shipped with the stdlib-only CLI package and shared by MCP.
+The public contract lives in `cli/src/unfoldx_cli/openapi.json` and is shipped with the CLI package and shared by MCP.
 
 ## Browser Extension
 
@@ -114,7 +114,7 @@ The UnfoldX browser extension turns the page you are reading, selected text, or 
 ## Repository Layout
 
 ```text
-├── cli/                      # `unfoldx` CLI — stdlib-only HTTPS client (PyPI: unfoldx)
+├── cli/                      # `unfoldx` CLI — lightweight HTTPS client + Pillow cover preflight (PyPI: unfoldx)
 ├── mcp/                      # `unfoldx-mcp` — stdio MCP server over the same client (PyPI: unfoldx-mcp)
 ├── skills/
 │   ├── unfoldx/              # Unified all-in-one skill (CLI/MCP/extension setup + video + resource workflow)

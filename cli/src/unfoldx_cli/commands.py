@@ -232,14 +232,18 @@ def cmd_materials_upload(args, client: ApiClient, emit: Emitter) -> int:
 _COVER_MATERIAL_ID_RE = re.compile(r"^mat_[A-Za-z0-9_-]{1,28}$")
 _MAX_COVER_UPLOAD_BATCH = 8
 _COVER_IMAGE_SUFFIXES = frozenset({".jpg", ".jpeg", ".png", ".webp"})
+_COVER_IMAGE_FORMATS = frozenset({"JPEG", "PNG", "WEBP"})
+_EXIF_ORIENTATION_TAG = 0x0112
+_ROTATED_ORIENTATIONS = frozenset({5, 6, 7, 8})
+_WIDE_RATIO = 1.55
 
 
-def _is_supported_cover_header(head: bytes) -> bool:
-    return (
-        head.startswith(b"\xff\xd8\xff")
-        or head.startswith(b"\x89PNG\r\n\x1a\n")
-        or (len(head) >= 12 and head[:4] == b"RIFF" and head[8:12] == b"WEBP")
-    )
+def _cover_aspect_of(width: int, height: int) -> str | None:
+    if width == height:
+        return None
+    if max(width, height) / min(width, height) >= _WIDE_RATIO:
+        return "16:9" if width > height else "9:16"
+    return "4:3" if width > height else "3:4"
 
 
 def _validate_cover_file(raw: str) -> None:
@@ -265,11 +269,48 @@ def _validate_cover_file(raw: str) -> None:
         raise UnfoldxError("usage", f"Cannot read file: {path}", code="unreadable_file") from None
     if not head:
         raise UnfoldxError("usage", f"Cover file is empty: {path}", code="empty_file")
-    if not _is_supported_cover_header(head):
+
+    from PIL import Image, UnidentifiedImageError
+
+    try:
+        with Image.open(path) as image:
+            fmt = (image.format or "").upper()
+            if fmt not in _COVER_IMAGE_FORMATS:
+                raise UnfoldxError(
+                    "usage",
+                    f"Unsupported cover image format for {path.name}: expected JPG, PNG, or WebP.",
+                    code="invalid_cover_type",
+                )
+            width, height = image.size
+            orientation = image.getexif().get(_EXIF_ORIENTATION_TAG)
+    except UnfoldxError:
+        raise
+    except (UnidentifiedImageError, OSError, ValueError, SyntaxError, Image.DecompressionBombError):
         raise UnfoldxError(
             "usage",
-            f"Unsupported cover image format for {path.name}: expected JPG, PNG, or WebP.",
-            code="invalid_cover_type",
+            f"Cannot read cover dimensions for {path.name}: expected a valid JPG, PNG, or WebP image.",
+            code="unreadable_cover",
+        ) from None
+
+    if width <= 0 or height <= 0:
+        raise UnfoldxError(
+            "usage",
+            f"Cannot read cover dimensions for {path.name}: expected a valid JPG, PNG, or WebP image.",
+            code="unreadable_cover",
+        )
+    shown_w, shown_h = (height, width) if orientation in _ROTATED_ORIENTATIONS else (width, height)
+    aspect = _cover_aspect_of(shown_w, shown_h)
+    if aspect is None:
+        raise UnfoldxError(
+            "usage",
+            f"Cover {path.name} is square ({shown_w}x{shown_h}); use a 3:4, 4:3, or 16:9 cover.",
+            code="square_cover",
+        )
+    if aspect == "9:16":
+        raise UnfoldxError(
+            "usage",
+            f"Cover {path.name} is 9:16 ({shown_w}x{shown_h}); publish covers must be 3:4, 4:3, or 16:9.",
+            code="publish_cover_required",
         )
 
 
