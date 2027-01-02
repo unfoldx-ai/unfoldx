@@ -95,6 +95,7 @@ def _read(path: Path) -> bytes | None:
 
 # Exact published skills, not a version header that a local edit could retain.
 _OFFICIAL = {
+    "6d2ec9b9f784b0a7310d08071dc3101182c64297a7fc74e5fef138e266230cda",  # 0.11.6
     "563bb6efcbec649e66a626b79098eaa86ffc929510443ca0eaa841476d929aa7",  # 0.11.5
     "5c4e8cbca5160c668859a53552fcdfb33cc5c8551f5f1f7f963d78d575f8df00",
     "2e3081c449178809a8be4a5ce066506d9d455e11c743c2ac2da09bb654c486cf",  # 0.11.2

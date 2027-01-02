@@ -68,6 +68,14 @@ _MESSAGES = {
         "quote_row": "{route}: est. {low}–{high} credits, hold {hold} credits",
         "approval_only": "Confirm this card in the web app: {url}",
         "action_cmd": "Action: {cmd}",
+        "cover_status": "Cover status: {status}",
+        "selected_covers": "Selected covers: {pairs}",
+        "selected_cover": "Selected cover: {cover_id}",
+        "cover_candidates": "Candidates:",
+        "failed_file": "Failed file: {path}",
+        "uploaded_materials": "Uploaded materials (reuse via --material-id):",
+        "covers_changed_false": "Covers changed: no",
+        "covers_changed_unknown": "Covers changed: unknown (check with `unfoldx covers status`)",
     },
     "zh": {
         "billing": {
@@ -110,6 +118,14 @@ _MESSAGES = {
         "quote_row": "{route}: 预计 {low}–{high} 积分，预留 {hold} 积分",
         "approval_only": "此卡片需在授权入口处理: {url}",
         "action_cmd": "可用操作: {cmd}",
+        "cover_status": "封面状态: {status}",
+        "selected_covers": "已选封面: {pairs}",
+        "selected_cover": "已选封面: {cover_id}",
+        "cover_candidates": "封面候选:",
+        "failed_file": "失败文件: {path}",
+        "uploaded_materials": "已上传素材（可用 --material-id 复用）:",
+        "covers_changed_false": "作品封面变更: 未改动",
+        "covers_changed_unknown": "作品封面变更: 未知（请先用 `unfoldx covers status` 查询）",
     },
 }
 
@@ -247,6 +263,45 @@ def _human(data: dict, lang: str = "en") -> list[str]:
     if run_id:
         state_suffix = msg["state_suffix"].format(state=data["state"]) if data.get("state") else ""
         lines.append(msg["run_line"].format(run_id=run_id) + state_suffix)
+    if any(key in data for key in ("candidates", "selected_covers_by_aspect", "selected_cover_id")):
+        if data.get("status"):
+            lines.append(msg["cover_status"].format(status=data["status"]))
+        by_aspect = data.get("selected_covers_by_aspect")
+        if isinstance(by_aspect, dict) and by_aspect:
+            order = [aspect for aspect in ("3:4", "4:3", "16:9") if aspect in by_aspect]
+            order.extend(aspect for aspect in by_aspect if aspect not in order)
+            pairs = ", ".join(f"{aspect}={by_aspect[aspect]}" for aspect in order)
+            lines.append(msg["selected_covers"].format(pairs=pairs))
+        elif data.get("selected_cover_id"):
+            lines.append(msg["selected_cover"].format(cover_id=data["selected_cover_id"]))
+        candidates = data.get("candidates")
+        if isinstance(candidates, list) and candidates:
+            lines.append(msg["cover_candidates"])
+            for item in candidates:
+                if not isinstance(item, dict):
+                    continue
+                dims = f"{item['width']}x{item['height']}" if item.get("width") and item.get("height") else ""
+                parts = [
+                    str(item.get("id") or ""),
+                    str(item.get("aspect") or ""),
+                    dims,
+                    str(item.get("source") or ""),
+                    str(item.get("platform") or ""),
+                    str(item.get("label") or ""),
+                ]
+                lines.append("  " + "  ".join(part for part in parts if part))
+    if data.get("failed_file"):
+        lines.append(msg["failed_file"].format(path=data["failed_file"]))
+    if isinstance(data.get("uploaded_materials"), list) and data["uploaded_materials"]:
+        lines.append(msg["uploaded_materials"])
+        for row in data["uploaded_materials"]:
+            if isinstance(row, dict) and row.get("material_id"):
+                lines.append(f"  {row.get('file', '')} -> {row['material_id']}".strip())
+    if "covers_changed" in data:
+        if data["covers_changed"] is False:
+            lines.append(msg["covers_changed_false"])
+        elif data["covers_changed"] == "unknown":
+            lines.append(msg["covers_changed_unknown"])
     if data.get("web_url"):
         lines.append(msg["web"].format(web_url=data["web_url"]))
     if "charged_credits" in data:

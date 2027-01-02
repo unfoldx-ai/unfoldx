@@ -2,7 +2,7 @@
 slug: unfoldx
 name: unfoldx
 displayName: UnfoldX — AI Explainer Video Generator (PDF, Docs & URLs to Video)
-version: 0.11.5
+version: 0.11.6
 description: Delegate AI explainer video production to UnfoldX from a topic, PDF, Markdown/doc file, or web URL. Tracks runs with resumable cursors, handles interactive route/storyboard/budget cards, downloads finished MP4 videos, covers, and ZIP exports, manages materials/voices/covers/credits/brand preferences, and supports on-demand installation of the `unfoldx` CLI and `unfoldx-mcp` server. Use when the user asks to turn a document, paper, article, or idea into an explainer video, check UnfoldX run progress or remaining credits, revise an existing video, or export finished assets.
 ---
 
@@ -63,5 +63,6 @@ Start a new session after registering and verify with `unfoldx_credits`. Add `--
 ## 3. Resource Extensions & Error Codes
 
 - Call `unfoldx capabilities --json` and `--help` before resource actions; discover IDs via `materials list`, `works list`, and `catalogs` (never guess IDs or upload duplicates).
+- Attach custom covers to an existing finished film without generating or spending credits: `unfoldx covers upload <run_id> --file <path>... [--material-id <mat_id>...] --json` (accepts 3:4, 4:3, and 16:9 images; auto-selects each uploaded aspect and leaves unprovided aspects unchanged; `--material-id` requires `covers:write`, `--file` also requires `materials:write`, and `covers status` requires `runs:read`).
 - Exit codes: `3` auth/scope issue (`unfoldx login`) | `4` rate limited (wait `retry_after_sec` if `retryable`) | `5` not found or open question | `8` timeout (resume with cursor) | `9` policy blocked (report plainly, never rephrase to bypass).
 - Full reference: <https://github.com/unfoldx-ai/unfoldx/blob/main/docs/cli-reference.md>

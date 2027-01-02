@@ -291,6 +291,270 @@ def test_works_import_needs_a_cover(cli, platform):
     assert platform.imports == {}
 
 
+def _make_cover(path: Path, size: tuple[int, int], fmt: str = "PNG", *, orientation: int | None = None) -> Path:
+    from PIL import ExifTags, Image
+    img = Image.new("RGB", size, (32, 64, 96))
+    save_kwargs = {}
+    if orientation is not None:
+        exif = Image.Exif()
+        exif[ExifTags.Base.Orientation] = orientation
+        save_kwargs["exif"] = exif.tobytes()
+    img.save(path, format=fmt, **save_kwargs)
+    return path
+
+
+def test_covers_upload_uploads_local_files_then_binds_once(cli, platform, tmp_path):
+    _login(cli)
+    paths = [
+        _make_cover(tmp_path / "wide.jpg", (1920, 1080), "JPEG"),
+        _make_cover(tmp_path / "tall.png", (1080, 1440), "PNG"),
+        _make_cover(tmp_path / "card.webp", (1440, 1080), "WEBP"),
+    ]
+    code, out, _ = cli("covers", "upload", RUN, "--file", str(paths[0]), "--file", str(paths[1]), "--file", str(paths[2]))
+    assert code == 0, out
+    assert len(platform.objects) == 3
+    assert len(platform.cover_uploads) == 1
+    run_id, payload = platform.cover_uploads[0]
+    assert run_id == RUN
+    assert payload["cover_material_ids"] == ["mat_0000000000000000000000", "mat_0000000000000000000001", "mat_0000000000000000000002"]
+    data = out["data"]
+    assert data["run_id"] == RUN
+    assert len(data["candidates"]) == 3
+    assert data["selected_covers_by_aspect"] == {"16:9": "cov_0", "3:4": "cov_1", "4:3": "cov_2"}
+    post_paths = [path for method, path, _ in platform.requests if method == "POST"]
+    assert f"/api/v2/runs/{RUN}/covers" not in post_paths
+    assert "/api/v2/runs" not in post_paths
+    assert "/api/v2/works/imports" not in post_paths
+    assert "/api/v2/publish-intents" not in post_paths
+
+
+def test_covers_upload_accepts_material_ids_and_preserves_mixed_order(cli, platform, tmp_path):
+    _login(cli)
+    code, out, _ = cli("covers", "upload", RUN, "--material-id", "mat_existing_1", "--material-id", "mat_existing_2")
+    assert code == 0, out
+    assert platform.objects == {}
+    assert platform.cover_uploads[-1] == (RUN, {"cover_material_ids": ["mat_existing_1", "mat_existing_2"]})
+
+    first = _make_cover(tmp_path / "first.jpg", (1920, 1080), "JPEG")
+    third = _make_cover(tmp_path / "third.png", (1080, 1440), "PNG")
+    code, out, _ = cli(
+        "covers", "upload", RUN,
+        "--file", str(first),
+        "--material-id", "mat_existing_1",
+        "--file", str(third),
+    )
+    assert code == 0, out
+    assert len(platform.objects) == 2
+    assert platform.cover_uploads[-1] == (
+        RUN,
+        {"cover_material_ids": ["mat_0000000000000000000000", "mat_existing_1", "mat_0000000000000000000001"]},
+    )
+
+
+def test_covers_upload_validates_all_local_paths_and_ids_before_uploading(cli, platform, tmp_path):
+    _login(cli)
+    existing = _make_cover(tmp_path / "ok.jpg", (1920, 1080), "JPEG")
+    missing = tmp_path / "missing.jpg"
+
+    code, out, _ = cli("covers", "upload", RUN, "--file", str(existing), "--file", str(missing))
+    assert code == 2 and out["error"]["code"] == "missing_file", out
+    assert platform.materials == {} and platform.objects == {} and platform.cover_uploads == []
+
+    code, out, _ = cli("covers", "upload", RUN)
+    assert code == 2 and out["error"]["code"] == "invalid_arguments", out
+    assert platform.cover_uploads == []
+
+    signed_url = "https://cdn.example.com/cover.jpg?X-Amz-Signature=SECRET_SIG_999&token=secret"
+    for flag in ("--material-id", "--file"):
+        code, out, err = cli("covers", "upload", RUN, "--file", str(existing), flag, signed_url)
+        assert code == 2 and out["error"]["code"] == "invalid_arguments", out
+        assert "SECRET_SIG_999" not in json.dumps(out) and "https://" not in json.dumps(out)
+        assert "SECRET_SIG_999" not in err and "https://" not in err
+        assert platform.materials == {} and platform.objects == {} and platform.cover_uploads == []
+
+    empty = tmp_path / "empty.jpg"
+    empty.write_bytes(b"")
+    code, out, _ = cli("covers", "upload", RUN, "--file", str(existing), "--file", str(empty))
+    assert code == 2 and out["error"]["code"] == "empty_file", out
+    assert platform.materials == {} and platform.objects == {} and platform.cover_uploads == []
+
+    pdf = tmp_path / "doc.pdf"
+    pdf.write_bytes(b"%PDF-1.7 body")
+    code, out, _ = cli("covers", "upload", RUN, "--file", str(existing), "--file", str(pdf))
+    assert code == 2 and out["error"]["code"] == "invalid_cover_type", out
+    assert platform.materials == {} and platform.objects == {} and platform.cover_uploads == []
+
+    disguised = tmp_path / "fake.jpg"
+    disguised.write_bytes(b"plain text not a jpeg")
+    code, out, _ = cli("covers", "upload", RUN, "--file", str(existing), "--file", str(disguised))
+    assert code == 2 and out["error"]["code"] in ("invalid_cover_type", "unreadable_cover"), out
+    assert platform.materials == {} and platform.objects == {} and platform.cover_uploads == []
+
+    import os
+
+    if hasattr(os, "geteuid") and os.geteuid() != 0:
+        unreadable = _make_cover(tmp_path / "secret.jpg", (1920, 1080), "JPEG")
+        unreadable.chmod(0o000)
+        try:
+            code, out, _ = cli("covers", "upload", RUN, "--file", str(existing), "--file", str(unreadable))
+            assert code == 2 and out["error"]["code"] == "unreadable_file", out
+            assert platform.materials == {} and platform.objects == {} and platform.cover_uploads == []
+        finally:
+            unreadable.chmod(0o600)
+
+
+def test_covers_upload_rejects_square_and_9x16_and_corrupt_with_zero_network(cli, platform, tmp_path):
+    _login(cli)
+    platform.requests.clear()
+    wide = _make_cover(tmp_path / "wide.png", (1920, 1080), "PNG")
+    square = _make_cover(tmp_path / "square.png", (1000, 1000), "PNG")
+    story = _make_cover(tmp_path / "story.png", (1080, 1920), "PNG")
+    exif_story_jpg = _make_cover(tmp_path / "exif_story.jpg", (1920, 1080), "JPEG", orientation=8)
+    exif_story_png = _make_cover(tmp_path / "exif_story.png", (1920, 1080), "PNG", orientation=6)
+    exif_story_webp = _make_cover(tmp_path / "exif_story.webp", (1920, 1080), "WEBP", orientation=5)
+    corrupt = tmp_path / "corrupt.png"
+    corrupt.write_bytes(b"\x89PNG\r\n\x1a\n" + b"\x00" * 10)
+
+    for bad_file, expected_code in (
+        (square, "square_cover"),
+        (story, "publish_cover_required"),
+        (exif_story_jpg, "publish_cover_required"),
+        (exif_story_png, "publish_cover_required"),
+        (exif_story_webp, "publish_cover_required"),
+        (corrupt, "unreadable_cover"),
+    ):
+        code, out, _ = cli("covers", "upload", RUN, "--file", str(wide), "--file", str(bad_file))
+        assert code == 2 and out["error"]["code"] == expected_code, (bad_file.name, out)
+        assert bad_file.name in out["error"]["message"], out
+        assert platform.requests == []
+        assert platform.materials == {} and platform.objects == {} and platform.cover_uploads == []
+
+
+def test_covers_upload_accepts_exif_rotated_publish_aspects(cli, platform, tmp_path):
+    _login(cli)
+    exif_wide = _make_cover(tmp_path / "exif_wide.jpg", (1080, 1920), "JPEG", orientation=6)
+    exif_tall = _make_cover(tmp_path / "exif_tall.webp", (1440, 1080), "WEBP", orientation=5)
+    exif_card = _make_cover(tmp_path / "exif_card.png", (1080, 1440), "PNG", orientation=7)
+    code, out, _ = cli(
+        "covers", "upload", RUN,
+        "--file", str(exif_wide),
+        "--file", str(exif_tall),
+        "--file", str(exif_card),
+    )
+    assert code == 0, out
+    assert len(platform.objects) == 3
+    assert len(platform.cover_uploads) == 1
+
+
+def test_covers_upload_material_id_only_does_not_import_pillow(cli, platform, monkeypatch):
+    import builtins
+    import sys
+    _login(cli)
+    real_import = builtins.__import__
+
+    def guard(name, *args, **kwargs):
+        if name == "PIL" or name.startswith("PIL."):
+            raise AssertionError("Pillow should not be imported when only --material-id is used")
+        return real_import(name, *args, **kwargs)
+
+    for key in [k for k in sys.modules if k == "PIL" or k.startswith("PIL.")]:
+        monkeypatch.delitem(sys.modules, key, raising=False)
+    monkeypatch.setattr(builtins, "__import__", guard)
+
+    code, out, _ = cli("covers", "upload", RUN, "--material-id", "mat_existing_1")
+    assert code == 0, out
+
+
+def test_covers_upload_aborts_if_any_material_upload_fails(cli, platform, tmp_path):
+    _login(cli)
+    first = _make_cover(tmp_path / "a.jpg", (1920, 1080), "JPEG")
+    second = _make_cover(tmp_path / "b.jpg", (1080, 1440), "JPEG")
+    platform.fail_oss_upload_index = 2
+
+    code, out, _ = cli("covers", "upload", RUN, "--file", str(first), "--file", str(second))
+    assert code != 0 and out["error"]["code"] == "upload_rejected", out
+    assert len(platform.objects) == 1
+    assert platform.cover_uploads == []
+    details = out["error"]["details"]
+    assert details["failed_file"] == str(second)
+    assert details["covers_changed"] is False
+    assert details["uploaded_materials"] == [{"file": str(first), "material_id": "mat_0000000000000000000000"}]
+    assert "b.jpg" in out["error"]["message"]
+    assert "mat_0000000000000000000000" in out["error"]["message"]
+    assert "No covers were changed" in out["error"]["message"]
+
+
+def test_covers_upload_bind_failure_reports_saved_materials_and_change_state(cli, platform, tmp_path):
+    _login(cli)
+    first = _make_cover(tmp_path / "wide.jpg", (1920, 1080), "JPEG")
+    second = _make_cover(tmp_path / "card.jpg", (1440, 1080), "JPEG")
+    platform.cover_upload_error = (422, "invalid_request", "material_not_ready", "Material mat_0000000000000000000001 not ready")
+
+    code, out, _ = cli("covers", "upload", RUN, "--file", str(first), "--file", str(second))
+    assert code == 5 and out["error"]["code"] == "material_not_ready", out
+    details = out["error"]["details"]
+    assert details["covers_changed"] is False
+    assert details["uploaded_materials"] == [
+        {"file": str(first), "material_id": "mat_0000000000000000000000"},
+        {"file": str(second), "material_id": "mat_0000000000000000000001"},
+    ]
+    assert "wide.jpg" in out["error"]["message"] and "card.jpg" in out["error"]["message"]
+    assert "No covers were changed" in out["error"]["message"]
+
+
+def test_covers_upload_never_retries_bind_request(cli, platform, monkeypatch):
+    _login(cli)
+    from unfoldx_cli import api
+    monkeypatch.setattr(api.time, "sleep", lambda _: None)
+    platform.cover_upload_failures = 1
+
+    code, out, _ = cli("covers", "upload", RUN, "--material-id", "mat_0001")
+    assert code != 0 and out["error"]["code"] == "internal_error", out
+    assert out["error"]["details"]["covers_changed"] == "unknown"
+    assert "unknown" in out["error"]["message"].lower()
+    bind_calls = [req for req in platform.requests if req[0] == "POST" and req[1] == f"/api/v2/runs/{RUN}/covers/upload"]
+    assert len(bind_calls) == 1
+
+
+def test_covers_human_terminal_output_shows_selected_by_aspect_and_candidates(cli, platform, tmp_path, monkeypatch, capsys):
+    import sys
+    from unfoldx_cli import main
+    _login(cli)
+    monkeypatch.setenv("UNFOLDX_LANG", "zh")
+    monkeypatch.setattr(sys.stdout, "isatty", lambda: True)
+
+    paths = [
+        _make_cover(tmp_path / "wide.jpg", (1920, 1080), "JPEG"),
+        _make_cover(tmp_path / "tall.png", (1080, 1440), "PNG"),
+        _make_cover(tmp_path / "card.webp", (1440, 1080), "WEBP"),
+    ]
+
+    code = main.main(["covers", "upload", RUN, "--file", str(paths[0]), "--file", str(paths[1]), "--file", str(paths[2])])
+    assert code == 0
+    upload_out = capsys.readouterr().out
+    assert RUN in upload_out
+    assert "16:9=cov_0" in upload_out and "3:4=cov_1" in upload_out and "4:3=cov_2" in upload_out
+    assert "cov_0" in upload_out and "cov_1" in upload_out and "cov_2" in upload_out
+
+    code = main.main(["covers", "status", RUN])
+    assert code == 0
+    status_out = capsys.readouterr().out
+    assert "16:9=cov_0" in status_out and "3:4=cov_1" in status_out and "4:3=cov_2" in status_out
+    assert "1920x1080" in status_out and "1080x1440" in status_out and "1440x1080" in status_out
+
+
+def test_covers_upload_help_documents_separate_scopes(capsys):
+    import pytest
+    from unfoldx_cli import main
+    with pytest.raises(SystemExit) as exc:
+        main.build_parser().parse_args(["covers", "upload", "--help"])
+    assert exc.value.code == 0
+    help_text = capsys.readouterr().out
+    assert "covers:write" in help_text
+    assert "materials:write" in help_text
+    assert "runs:read" in help_text
+
+
 def test_explicit_command_file_retry_reuses_upload(cli, platform, tmp_path):
     _login(cli)
     file = tmp_path / 'notes.md'

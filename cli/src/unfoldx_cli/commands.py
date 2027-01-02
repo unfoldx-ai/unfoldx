@@ -229,6 +229,186 @@ def cmd_materials_upload(args, client: ApiClient, emit: Emitter) -> int:
     return EXIT_OK
 
 
+_COVER_MATERIAL_ID_RE = re.compile(r"^mat_[A-Za-z0-9_-]{1,28}$")
+_MAX_COVER_UPLOAD_BATCH = 8
+_COVER_IMAGE_SUFFIXES = frozenset({".jpg", ".jpeg", ".png", ".webp"})
+_COVER_IMAGE_FORMATS = frozenset({"JPEG", "PNG", "WEBP"})
+_EXIF_ORIENTATION_TAG = 0x0112
+_ROTATED_ORIENTATIONS = frozenset({5, 6, 7, 8})
+_WIDE_RATIO = 1.55
+
+
+def _cover_aspect_of(width: int, height: int) -> str | None:
+    if width == height:
+        return None
+    if max(width, height) / min(width, height) >= _WIDE_RATIO:
+        return "16:9" if width > height else "9:16"
+    return "4:3" if width > height else "3:4"
+
+
+def _validate_cover_file(raw: str) -> None:
+    if "://" in raw:
+        raise UnfoldxError(
+            "usage",
+            "URLs are not accepted for --file; pass a local JPG, PNG, or WebP file path.",
+            code="invalid_arguments",
+        )
+    path = Path(raw)
+    if not path.is_file():
+        raise UnfoldxError("usage", f"No such file: {path}", code="missing_file")
+    if path.suffix.lower() not in _COVER_IMAGE_SUFFIXES:
+        raise UnfoldxError(
+            "usage",
+            f"Unsupported cover image type for {path.name}: expected JPG, PNG, or WebP.",
+            code="invalid_cover_type",
+        )
+    try:
+        with path.open("rb") as fh:
+            head = fh.read(16)
+    except OSError:
+        raise UnfoldxError("usage", f"Cannot read file: {path}", code="unreadable_file") from None
+    if not head:
+        raise UnfoldxError("usage", f"Cover file is empty: {path}", code="empty_file")
+
+    from PIL import Image, UnidentifiedImageError
+
+    try:
+        with Image.open(path) as image:
+            fmt = (image.format or "").upper()
+            if fmt not in _COVER_IMAGE_FORMATS:
+                raise UnfoldxError(
+                    "usage",
+                    f"Unsupported cover image format for {path.name}: expected JPG, PNG, or WebP.",
+                    code="invalid_cover_type",
+                )
+            width, height = image.size
+            orientation = image.getexif().get(_EXIF_ORIENTATION_TAG)
+    except UnfoldxError:
+        raise
+    except (UnidentifiedImageError, OSError, ValueError, SyntaxError, Image.DecompressionBombError):
+        raise UnfoldxError(
+            "usage",
+            f"Cannot read cover dimensions for {path.name}: expected a valid JPG, PNG, or WebP image.",
+            code="unreadable_cover",
+        ) from None
+
+    if width <= 0 or height <= 0:
+        raise UnfoldxError(
+            "usage",
+            f"Cannot read cover dimensions for {path.name}: expected a valid JPG, PNG, or WebP image.",
+            code="unreadable_cover",
+        )
+    shown_w, shown_h = (height, width) if orientation in _ROTATED_ORIENTATIONS else (width, height)
+    aspect = _cover_aspect_of(shown_w, shown_h)
+    if aspect is None:
+        raise UnfoldxError(
+            "usage",
+            f"Cover {path.name} is square ({shown_w}x{shown_h}); use a 3:4, 4:3, or 16:9 cover.",
+            code="square_cover",
+        )
+    if aspect == "9:16":
+        raise UnfoldxError(
+            "usage",
+            f"Cover {path.name} is 9:16 ({shown_w}x{shown_h}); publish covers must be 3:4, 4:3, or 16:9.",
+            code="publish_cover_required",
+        )
+
+
+def cmd_covers_upload(args, client: ApiClient, emit: Emitter) -> int:
+    entries: list[tuple[str, str]] = list(args.cover_inputs or [])
+    if not entries:
+        raise UnfoldxError("usage", "Pass at least one --file PATH or --material-id MAT.", code="invalid_arguments")
+    if len(entries) > _MAX_COVER_UPLOAD_BATCH:
+        raise UnfoldxError(
+            "usage",
+            f"At most {_MAX_COVER_UPLOAD_BATCH} covers can be uploaded in one batch.",
+            code="invalid_arguments",
+        )
+
+    seen_material_ids: set[str] = set()
+    for kind, raw in entries:
+        if kind == "material_id":
+            if not _COVER_MATERIAL_ID_RE.fullmatch(raw):
+                raise UnfoldxError(
+                    "usage",
+                    "Invalid --material-id: expected an owned material ID matching mat_... (URLs are not accepted).",
+                    code="invalid_arguments",
+                )
+            if raw in seen_material_ids:
+                raise UnfoldxError("usage", "Duplicate --material-id values are not allowed.", code="invalid_arguments")
+            seen_material_ids.add(raw)
+        else:
+            _validate_cover_file(raw)
+
+    cover_material_ids: list[str] = []
+    uploaded: list[dict[str, str]] = []
+    for kind, raw in entries:
+        if kind == "material_id":
+            cover_material_ids.append(raw)
+        else:
+            path = Path(raw)
+            try:
+                material = upload_material(client, path)
+                if material.get("state") != "ready" or not material.get("material_id"):
+                    raise UnfoldxError(
+                        "invalid_request",
+                        f"Material upload for {path.name} did not become ready.",
+                        code="material_not_ready",
+                    )
+            except UnfoldxError as exc:
+                details = dict(exc.details or {})
+                details["failed_file"] = str(path)
+                details["uploaded_materials"] = uploaded
+                details["covers_changed"] = False
+                exc.details = details
+                saved_note = (
+                    " Already uploaded (reuse via --material-id): "
+                    + ", ".join(f"{item['file']} -> {item['material_id']}" for item in uploaded)
+                    + "."
+                    if uploaded
+                    else ""
+                )
+                exc.message = (
+                    f"Failed to upload {path.name}: {exc.message} "
+                    f"No covers were changed on {args.run_id}.{saved_note}"
+                )
+                raise
+            material_id = material["material_id"]
+            uploaded.append({"file": str(path), "material_id": material_id})
+            cover_material_ids.append(material_id)
+
+    try:
+        result = client.post(
+            f"/v2/runs/{quote(args.run_id)}/covers/upload",
+            {"cover_material_ids": cover_material_ids},
+            retries=0,
+        )
+    except UnfoldxError as exc:
+        unknown_outcome = exc.type in ("timeout", "environment", "server_error")
+        covers_changed = "unknown" if unknown_outcome else False
+        details = dict(exc.details or {})
+        if uploaded:
+            details["uploaded_materials"] = uploaded
+        details["covers_changed"] = covers_changed
+        exc.details = details
+        status_note = (
+            f"Cover state on {args.run_id} is unknown; run `unfoldx covers status {args.run_id}` before retrying."
+            if unknown_outcome
+            else f"No covers were changed on {args.run_id}."
+        )
+        saved_note = (
+            " Uploaded materials (reuse via --material-id): "
+            + ", ".join(f"{item['file']} -> {item['material_id']}" for item in uploaded)
+            + "."
+            if uploaded
+            else ""
+        )
+        exc.message = f"{exc.message} {status_note}{saved_note}"
+        raise
+    emit.result(result)
+    return EXIT_OK
+
+
 def cmd_works_import(args, client: ApiClient, emit: Emitter) -> int:
     body = {"video_material_id": args.video, "cover_material_ids": args.cover, "subtitle_material_id": args.subtitle,
             "title": args.title, "description": args.description}

@@ -70,7 +70,7 @@ Add domains with `--toolsets core,works,…`, or `--toolsets all`:
 | --- | --- |
 | `works` | `unfoldx_works` (`method`: list, get, exports, publications), `unfoldx_work_import` |
 | `shares` | `unfoldx_share_get`, `unfoldx_share_write` (`method`: create, revoke) |
-| `covers` | `unfoldx_covers_get`, `unfoldx_covers_write` (`method`: generate, select) |
+| `covers` | `unfoldx_covers_get`, `unfoldx_covers_write` (`method`: generate, select, upload) |
 | `speech` | `unfoldx_speech_get`, `unfoldx_speech_preview` |
 | `settings` | `unfoldx_settings_get`, `unfoldx_settings_update` (`method`: preferences, pronunciations) |
 | `brands` | `unfoldx_brands_get`, `unfoldx_brand_write` (`method`: create, update, asset_create, asset_update) |
@@ -86,8 +86,8 @@ Add domains with `--toolsets core,works,…`, or `--toolsets all`:
 to generate a one-time handoff link for the user's browser extension rather than server-side auto-posting.
 
 JSON Schema validation uses jsonschema; the standard JSON loader reads the sole packaged OpenAPI contract.
-The SDK is pinned (`mcp==2.3.0`) and is a dependency of this package only; the CLI stays
-stdlib-only. Tests: `cd mcp && uv run pytest tests`.
+The SDK is pinned (`mcp==2.3.0`) and is a dependency of this package only; the CLI keeps a minimal
+dependency footprint (stdlib HTTP with Pillow for local cover preflight). Tests: `cd mcp && uv run pytest tests`.
 
 
 ## Resource tools
